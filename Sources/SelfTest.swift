@@ -53,15 +53,107 @@ enum SelfTest {
         for _ in 0..<200 { let r = Style.random(); if (try? JSONDecoder().decode(Style.self, from: JSONEncoder().encode(r))) != r { check("style round trip", false) } }
         f = fresh(); _ = run(0.6, f) { _, _ in at(900, 500) }; _ = run(1.5, f) { _, _ in at(900, 500) }
         check("turns back to face you", abs(wrapAngle(f.anim.heading + 0.8)) < 0.1, "\(f.anim.heading)")
+        let heroes = Style.builtins.filter { $0.power != .none }
+        let expected: [String: Power] = ["voltpaw": .lightning, "emberfox": .fire, "frostbun": .ice,
+                                         "bouldor": .quake, "duskclaw": .shadow, "novahound": .stars]
+        check("42 distinct presets", Style.builtins.count == 42 && Set(Style.builtins.map(\.id)).count == 42)
+        check("six original heroes", heroes.count == 6 && heroes.allSatisfy {
+            expected[$0.id] == $0.power && $0.accessory == .cape && $0.pattern.isSuit
+        })
+        check("all presets round trip", (try? JSONDecoder().decode([Style].self, from: JSONEncoder().encode(Style.builtins))) == Style.builtins)
+        for hero in heroes {
+            let powers = Powers(seed: 1)
+            f = fresh()
+            func advance(_ m: MouseSample) {
+                f.step(1 / 60, m)
+                powers.step(1 / 60, hero, feet: f.pos, k: f.size, act: f.anim.act, heading: f.anim.heading, cue: f.cue)
+            }
+            for i in 1...60 { advance(at(500 + CGFloat(i) * 10, 500)) }
+            let trail = powers.sparks(hero, k: f.size)
+            powers.clear()
+            var tap = at(1100, 500); tap.leftClicks = 1; advance(tap)
+            let burst = powers.sparks(hero, k: f.size)
+            check("\(hero.name) trail and click", trail.count > 10 && burst.count > 3)
+            for _ in 0..<2700 { advance(at(1100, 500)) }
+            check("\(hero.name) sleeps without particles", f.anim.act == .sleep && powers.empty)
+
+            let frames = PowerFrames()
+            let first = frames.sample(hero, act: .run, heading: 0, t: 0)
+            _ = frames.sample(hero, act: .run, heading: 0, t: 0.25)
+            check("\(hero.name) replay matches export", !first.isEmpty && frames.sample(hero, act: .run, heading: 0, t: 0) == first)
+            powers.step(1 / 60, hero, feet: .zero, k: 1, act: .bothPaws, heading: 0, cue: .bothPaws)
+            var sticker = hero; sticker.animal = .picture
+            powers.step(1 / 60, sticker, feet: .zero, k: 1, act: .bothPaws, heading: 0, cue: .bothPaws)
+            check("\(hero.name) switching to a sticker clears effects", powers.empty)
+        }
         if ProcessInfo.processInfo.environment["CATCURSOR_DIR"] != nil {
-            let q = Model(), was = (q.sounds, q.soundVolume); q.sounds = false; q.soundVolume = 0.3
-            check("sound settings are remembered", { let r = Model(); return !r.sounds && r.soundVolume == 0.3 }()); (q.sounds, q.soundVolume) = was
-            let a = Model(); a.selected = "marmalade"; a.edit { $0.fur = "3366FF" }; a.edit { $0.name = "Blue" }
+            let root = Store.folder.appendingPathComponent(UUID().uuidString)
+            func freshModel() -> Model { Model(store: StyleStore(folder: root.appendingPathComponent("settings"))) }
+            let q = freshModel(), was = (q.sounds, q.soundVolume); q.sounds = false; q.soundVolume = 0.3
+            check("sound settings are remembered", { let r = freshModel(); return !r.sounds && r.soundVolume == 0.3 }()); (q.sounds, q.soundVolume) = was
+            let a = freshModel(); a.selected = "marmalade"; a.edit { $0.fur = "3366FF" }; a.edit { $0.name = "Blue" }
             check("editing a built-in makes one copy", a.custom.count == 1 && a.current.name == "Blue" && Style.builtins[1].fur == "F08C2E")
-            a.save(); let b = Model(); check("custom style survives a restart", b.custom == a.custom && b.current == a.current)
+            a.save(); let b = freshModel(); check("custom style survives a restart", b.custom == a.custom && b.current == a.current)
             b.remove(b.current); check("delete falls back to Midnight", b.custom.isEmpty && b.current.id == "midnight")
+            do { try storage(root) { check($0, $1) } }
+            catch { check("style storage", false, error.localizedDescription) }
         }
         return ok
+    }
+
+    private static func storage(_ root: URL, check: (String, Bool) -> Void) throws {
+        let fm = FileManager.default, old = root.appendingPathComponent("old"), new = root.appendingPathComponent("new")
+        let source = old.appendingPathComponent("styles.json"), file = new.appendingPathComponent("styles.json")
+        try fm.createDirectory(at: old, withIntermediateDirectories: true)
+        let data = Data("""
+        [{"id":"mask","animal":"fox","pattern":6},
+         {"id":"hood","pattern":7,"accessory":"cape","hero":"lightning"},
+         {"id":"giant","animal":"panda","pattern":6,"tailKind":"puff","crest":"none"},
+         {"id":"red","animal":"redpanda","pattern":7,"tailKind":"ringed"},
+         {"id":"mix","animal":"cat","pattern":6,"crest":"plates","hero":"ice"},
+         {"id":"sticker","animal":"picture","imageFile":"pet.png"}]
+        """.utf8)
+        try data.write(to: source)
+        let image = Data("sticker data".utf8)
+        try image.write(to: old.appendingPathComponent("pet.png"))
+        try fm.createSymbolicLink(at: old.appendingPathComponent("link.png"), withDestinationURL: old.appendingPathComponent("pet.png"))
+        func openStore() -> StyleStore { StyleStore(folder: new, legacy: old) }
+        let store = openStore()
+        var styles = try store.load()
+        check("mask and hood coexist with both panda patterns", styles.map(\.pattern) == [.suit, .hood, .panda, .redpanda, .panda, .solid])
+        check("sticker copied", try Data(contentsOf: new.appendingPathComponent("pet.png")) == image)
+        check("sticker paths stay local", Store.sticker("../old/pet.png", in: new) == nil && Store.sticker("link.png", in: old) == nil)
+        guard styles.count == 6 else { return }
+        check("legacy powers and Studio anatomy", styles[0].power == .none && styles[1].power == .lightning && styles[1].accessory == .cape
+              && styles[3].tailKind == .ringed && styles[4].crest == .plates && styles[4].power == .ice)
+        styles[1].power = .none; styles[3].power = .fire
+        try store.save(styles)
+        check("power edits persist", try openStore().load() == styles)
+        try store.save([])
+        check("empty list is not reimported", try openStore().load().isEmpty)
+        check("legacy file untouched", try Data(contentsOf: source) == data)
+
+        let mixed = Data(#"[{"id":"a","futureKey":42},{"id":"b","animal":"unknown"},{"id":"c","hero":"future"},{"id":"d","pattern":9}]"#.utf8)
+        try mixed.write(to: file)
+        let model = Model(store: openStore())
+        check("skip only unreadable rows", model.custom.map(\.id) == ["a", "d"] && model.styleWarning != nil)
+        model.save()
+        check("unchanged file stays byte-identical", try Data(contentsOf: file) == mixed)
+        model.selected = "a"; model.edit { $0.power = .stars }; model.save()
+        let rows = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [[String: Any]] ?? []
+        check("unknown fields and rows survive edits", rows.count == 4 && rows[0]["futureKey"] as? Int == 42
+              && rows[0]["hero"] as? String == "stars" && rows[1]["animal"] as? String == "unknown" && rows[2]["hero"] as? String == "future")
+        let external = Data("[]".utf8)
+        try external.write(to: file)
+        model.edit { $0.name = "New" }; model.save()
+        check("external changes are not overwritten", try Data(contentsOf: file) == external && model.styleWarning != nil)
+        for invalid in ["[", "{}"] {
+            let bytes = Data(invalid.utf8)
+            try bytes.write(to: file)
+            let broken = Model(store: openStore())
+            broken.save()
+            check("bad configuration is protected", try Data(contentsOf: file) == bytes && !broken.canEditStyles && broken.styleWarning != nil)
+        }
     }
 
     /// Plays every reaction on screen with a scripted pointer, saving pictures of the overlay window only.
@@ -83,7 +175,10 @@ enum SelfTest {
         o.start()
         guard let i = CommandLine.arguments.firstIndex(of: "--selftest"), CommandLine.arguments.count > i + 1 else { return }
         let dir = CommandLine.arguments[i + 1]; var n = 0
-        Timer.scheduledTimer(withTimeInterval: 0.31, repeats: true) { _ in n += 1; snap(o.windowNumber, "\(dir)/f\(n).png") }
+        Timer.scheduledTimer(withTimeInterval: 0.31, repeats: true) { _ in
+            n += 1; snap(o.windowNumber, "\(dir)/f\(n).png")
+            if let power = o.power, power.showing { snap(power.windowNumber, "\(dir)/p\(n).png") }
+        }
     }
 
     /// Picture of one of this app's own windows (needs no Screen Recording permission).

@@ -97,6 +97,8 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
     float3 hv = float3(hq, sqrt(max(hh, 0.0)));
     float f = dot(hv, vF), l = dot(hv, vL), uu = dot(hv, vU);
     bool isHead = part == 2 || part == 12;
+    bool mask = pat == \(Pattern.suit.rawValue), hood = pat == \(Pattern.hood.rawValue);
+    bool suited = mask || hood;
 
     float3 col = u.fur.rgb; float m = 0;
     if (part <= 9 || part == 12 || part == 17) {
@@ -203,9 +205,21 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
             m = patch * .85;
             if (part == 7) m = 0;                                  // no patches on the shadow
             if (part == 2 && hh > 0 && f > .3 && uu < .3) m = 0;   // keep the face clean
+        } else if (suited) {                                                 // hero suit
+            if (part <= 1 || (part >= 3 && part <= 7)) m = 1;
+            if (part == 2 && hh > 0 && f > 0) {
+                float se = aa / u.headC.w;
+                if (mask) m = cover(max(abs(uu - .03) - .27 + .10 * abs(l) - .05 * smoothstep(.12, .0, abs(l)), abs(l) - .93), se * 1.5);   // eye mask
+                else m = 1 - cover(length(float2(l * .92, uu + .62)) - .46, se * 1.5);                       // hood, open around the mouth
+            } else if (part == 2 && hood) m = 1;
+            if (part == 2 && mask && hh > 0 && f <= 0) m = 1 - smoothstep(.08, .12, abs(uu - .03));       // the mask's band goes round
+            if (part == 8 && hood) m = 1;
         }
-        if (pat < 6 || pat == 9 || pat == 10 || pat == 11) col = mix(col, u.fur2.rgb, clamp(m, 0.0, 1.0));
-        else if (pat == 8) col = mix(col, u.fur2.rgb, clamp(m, 0.0, 1.0));
+        if (pat != 6 && pat != 7) col = mix(col, u.fur2.rgb, clamp(m, 0.0, 1.0));
+        if (suited) {                                                        // boots and belt in the cape's colour
+            float ac = part == 7 ? 1.0 : (part == 4 || part == 6) ? smoothstep(.70, .74, T) : part == 0 ? 1 - smoothstep(.055, .075, abs(T - .30)) : 0.0;
+            col = mix(col, u.acc.rgb, ac);
+        }
         if (part == 17) {                                           // fins & flippers
             if (u.p3.z == 15 || u.p3.z == 19 || u.p3.z == 20 || u.p3.z == 21) {
                 col = u.fur.rgb * mix(.84, 1.06, clamp(nrm.y * .5 + .6, 0.0, 1.0));
@@ -254,7 +268,7 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
             col = mix(col, ringC, ring * smoothstep(.05, .15, T));
             if (T > .9) col = mix(col, ringC, .85);
         }
-        if (u.p3.z == 1 && part == 7) col = u.inner.rgb;                       // fox socks
+        if (u.p3.z == 1 && part == 7 && !suited) col = u.inner.rgb;                       // fox socks
         if (u.p3.z == 3 && part == 12) col = u.fur2.rgb;                       // bear muzzle
         if (part == 8 && u.p3.z != 4) {                                        // inside of the ear
             float d = w.info.w > 0 ? dEar : dEar2, low = u.p3.z == 3 ? 1.0 : smoothstep(.12, .5, T);
@@ -386,15 +400,15 @@ final class Renderer {
     let device: MTLDevice
     private let queue: MTLCommandQueue
     private let pipe: MTLRenderPipelineState
-    /// Pool of reusable primitive buffers returned only after the GPU finishes each command buffer.
+    /// Pool of reusable primitive and particle buffers returned only after the GPU finishes each command buffer.
     /// Prevents overwriting in-flight GPU memory when multiple CatViews or offscreen stills render concurrently.
     private let poolLock = NSLock()
-    private var primPool: [MTLBuffer] = []
+    private var bufferPool: [MTLBuffer] = []
 
-    private func checkoutPrimBuffer(length needed: Int) -> MTLBuffer {
+    private func checkoutBuffer(length needed: Int) -> MTLBuffer {
         poolLock.lock()
-        if let i = primPool.firstIndex(where: { $0.length >= needed }) {
-            let b = primPool.remove(at: i)
+        if let i = bufferPool.firstIndex(where: { $0.length >= needed }) {
+            let b = bufferPool.remove(at: i)
             poolLock.unlock()
             return b
         }
@@ -402,10 +416,18 @@ final class Renderer {
         return device.makeBuffer(length: max(needed, 8192), options: .storageModeShared)!
     }
 
-    private func returnPrimBuffer(_ b: MTLBuffer) {
+    private func returnBuffer(_ b: MTLBuffer) {
         poolLock.lock()
-        if primPool.count < 16 { primPool.append(b) }
+        if bufferPool.count < 16 { bufferPool.append(b) }
         poolLock.unlock()
+    }
+
+    func upload<T>(_ items: [T], for cb: MTLCommandBuffer) -> MTLBuffer {
+        let needed = MemoryLayout<T>.stride * items.count
+        let buf = checkoutBuffer(length: needed)
+        items.withUnsafeBytes { buf.contents().copyMemory(from: $0.baseAddress!, byteCount: needed) }
+        cb.addCompletedHandler { [weak self] _ in self?.returnBuffer(buf) }
+        return buf
     }
 
     private init() {
@@ -446,14 +468,9 @@ final class Renderer {
         e.setRenderPipelineState(pipe)
         e.setVertexBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 0)
         e.setFragmentBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 0)
-        let stride = MemoryLayout<Prim>.stride
-        let needed = stride * prims.count
-        let buf = checkoutPrimBuffer(length: needed)
-        buf.contents().copyMemory(from: prims, byteCount: needed)
-        e.setFragmentBuffer(buf, offset: 0, index: 1)
+        e.setFragmentBuffer(upload(prims, for: cb), offset: 0, index: 1)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
         e.endEncoding()
-        cb.addCompletedHandler { [weak self] _ in self?.returnPrimBuffer(buf) }
         return cb
     }
 

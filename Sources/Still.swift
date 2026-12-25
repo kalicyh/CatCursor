@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 
 /// Still pictures: gallery thumbnails, app icon, menu bar icon, 24-frame sprite sheets, test sheets.
 enum Still {
-    static func image(_ s: Style, act: Act = .idle, t: Float = 0, heading: Float = -2.3, scale: CGFloat = 2, crop: CGRect = CGRect(x: 0, y: 0, width: 240, height: 220), shadow: Float = 1, bones: Bool = false, tweak: ((inout Pose) -> Void)? = nil) -> CGImage? {
+    static func image(_ s: Style, act: Act = .idle, t: Float = 0, heading: Float = -2.3, scale: CGFloat = 2, crop: CGRect = CGRect(x: 0, y: 0, width: 240, height: 220), shadow: Float = 1, bones: Bool = false, sparks: [Spark] = [], tweak: ((inout Pose) -> Void)? = nil) -> CGImage? {
         let w = Int(crop.width * scale), h = Int(crop.height * scale)
         guard let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         let a = Animator(); a.heading = heading
@@ -29,7 +29,8 @@ enum Still {
             return c.makeImage()
         }
         var p = a.pose; tweak?(&p)
-        let f = buildRig(p, style: s, heading: heading + a.spin, eyes: a.eyes, spinner: act == .loading ? frac(t) : -1, time: t, shadow: shadow, bones: bones)
+        let f = buildRig(p, style: s, heading: heading + a.spin, eyes: a.eyes, spinner: act == .loading ? frac(t) : -1, time: t, shadow: shadow, bones: bones, wind: a.wind)
+        if !sparks.isEmpty, let g = SparkRenderer.shared.image(sparks, crop, scale: scale) { c.draw(g, in: crop) }
         if let g = Renderer.shared.image(f, crop: crop, scale: scale) { c.draw(g, in: crop) }
         Effects.draw(c, a, f, s, bones: bones)
         return c.makeImage()
@@ -37,12 +38,13 @@ enum Still {
 
     /// Generates an array of evenly-spaced transparent frames for the 24-frame Sprite Sheet preview.
     static func frames(_ s: Style, act: Act, heading: Float = -2.3, count: Int = 24, scale: CGFloat = 0.75, bones: Bool = false) -> [CGImage] {
-        let dur = act.cycleDuration
+        let dur = act.cycleDuration, powers = PowerFrames()
         var out: [CGImage] = []
         out.reserveCapacity(count)
         for i in 0..<count {
             let t = dur * Float(i) / Float(max(1, count))
-            if let img = image(s, act: act, t: t, heading: heading, scale: scale, bones: bones) {
+            let sparks = powers.sample(s, act: act, heading: heading, t: t)
+            if let img = image(s, act: act, t: t, heading: heading, scale: scale, bones: bones, sparks: sparks) {
                 out.append(img)
             }
         }
@@ -54,10 +56,11 @@ enum Still {
         let rows = (count + cols - 1) / cols
         let W = cols * cellW, H = rows * cellH
         guard let c = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        let dur = act.cycleDuration
+        let dur = act.cycleDuration, powers = PowerFrames()
         for i in 0..<count {
             let t = dur * Float(i) / Float(max(1, count))
-            guard let frame = image(s, act: act, t: t, heading: heading, scale: 1.5, bones: bones) else { continue }
+            let sparks = powers.sample(s, act: act, heading: heading, t: t)
+            guard let frame = image(s, act: act, t: t, heading: heading, scale: 1.5, bones: bones, sparks: sparks) else { continue }
             let col = i % cols, row = i / cols
             let rect = CGRect(x: col * cellW, y: H - (row + 1) * cellH, width: cellW, height: cellH)
             c.draw(frame, in: rect)
@@ -127,6 +130,28 @@ enum Still {
         if let i = c.makeImage() { png(i, path) }
     }
 
+    /// Test sheet: every hero running, turning, tapping and resting, on light and dark.
+    static func heroes(_ path: String) {
+        let list = Style.builtins.filter { $0.power != .none }, W = 1560, H = 260 * list.count, k: CGFloat = 0.9
+        guard let c = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+        for (n, s) in list.enumerated() {
+            let y0 = CGFloat(H - 260 * (n + 1)); c.setFillColor(NSColor(hex: "F4F4F2").cgColor); c.fill(CGRect(x: 0, y: y0, width: 1040, height: 260)); c.setFillColor(NSColor(hex: "23252B").cgColor); c.fill(CGRect(x: 1040, y: y0, width: 520, height: 260))
+            for col in 0..<3 {
+                let f = Follower(), p = Powers(); f.size = k; f.jump(to: CGPoint(x: 60, y: 90)); let dt = 1 / 60.0, end = col == 1 ? 70 : 34
+                for i in 0..<end {
+                    var m = MouseSample(); m.p = col == 1 ? CGPoint(x: 260, y: 90) : CGPoint(x: 60 + CGFloat(i) * 12.5, y: 95 + 45 * sin(CGFloat(i) * 0.12)); if col == 1 { m.leftClicks = i == 60 ? 1 : 0; if i == 0 { f.jump(to: CGPoint(x: 230, y: 90)) } }
+                    f.step(dt, m)
+                    p.step(dt, s, feet: f.pos, k: k, act: f.anim.act, heading: f.anim.heading, cue: f.cue)
+                }
+                let view = CGRect(x: 0, y: 0, width: 520, height: 260), o = CGPoint(x: CGFloat(col) * 520, y: y0)
+                if let g = SparkRenderer.shared.image(p.sparks(s, k: k), view, scale: 1) { c.draw(g, in: view.offsetBy(dx: o.x, dy: o.y)) }
+                let a = f.anim, r = buildRig(a.pose, style: s, heading: a.heading, eyes: a.eyes, spinner: -1, time: a.time, wind: a.wind), box = CGRect(x: 0, y: 0, width: 240, height: 220)
+                if let g = Renderer.shared.image(r, crop: box, scale: k) { c.draw(g, in: CGRect(x: o.x + f.pos.x - 120 * k, y: o.y + f.pos.y - 58 * k, width: 240 * k, height: 220 * k)) }
+            }
+        }
+        if let i = c.makeImage() { png(i, path) }
+    }
+
     static func png(_ i: CGImage, _ path: String) { try? NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path)) }
 
     static func sheet(_ path: String) {
@@ -140,7 +165,7 @@ enum Still {
         for (n, a) in acts.enumerated() { for (k, t) in a.1.enumerated() { put(image(Style.builtins[0], act: a.0, t: t, scale: 1), (n % 2) * 4 + k, n / 2) } }
         for k in 0..<8 { put(image(Style.builtins[0], act: .walk, t: 0.2, heading: Float(k) * .pi / 4, scale: 1), k, 8) }
         for k in 0..<8 { put(image(Style.builtins[1], act: .walk, t: 0.2, heading: Float(k) * .pi / 4, scale: 1), k, 9) }
-        for (k, s) in Style.builtins.enumerated() { put(image(s, act: k < 8 ? .idle : .sit, scale: 1), k % 8, 10 + k / 8) }
+        for (k, s) in Style.builtins.prefix(12).enumerated() { put(image(s, act: k < 8 ? .idle : .sit, scale: 1), k % 8, 10 + k / 8) }
         for k in 0..<4 { put(image(Style.builtins[k + 6], act: .walk, t: 0.2, heading: -0.6, scale: 1), 4 + k, 11) }
         for k in 0..<8 { put(image(Style.builtins[k + 2 > 10 ? k : k + 2], act: [.sit, .sleep, .meow, .run][k % 4], t: 1 * (k % 4 == 2 ? 0.3 : 1.5), scale: 1, bones: k == 7), k, 12) }
         if let i = c.makeImage() { png(i, path) }
@@ -156,7 +181,7 @@ enum Sticker {
         let N = 360, c = { CGContext(data: nil, width: N, height: N, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)! }
         let base = c(), box = CGRect(x: 30, y: 30, width: 300, height: 300)
         base.interpolationQuality = .high
-        if let f = s.imageFile, let n = NSImage(contentsOf: Store.folder.appendingPathComponent(f)), let g = n.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+        if let f = s.imageFile, let url = Store.sticker(f), let n = NSImage(contentsOf: url), let g = n.cgImage(forProposedRect: nil, context: nil, hints: nil) {
             let k = min(box.width / CGFloat(g.width), box.height / CGFloat(g.height)), w = CGFloat(g.width) * k, h = CGFloat(g.height) * k
             base.draw(g, in: CGRect(x: 180 - w / 2, y: 30, width: w, height: h))
         } else {
@@ -172,12 +197,4 @@ enum Sticker {
         out.draw(art, in: CGRect(x: 0, y: 0, width: N, height: N))
         let r = out.makeImage(); if cache.count > 30 { cache.removeAll() }; cache[key] = r; return r
     }
-}
-
-enum Store {
-    static let folder: URL = {
-        if let t = ProcessInfo.processInfo.environment["CATCURSOR_DIR"] { return URL(fileURLWithPath: t) }
-        let u = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Cat Cursor")
-        try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true); return u
-    }()
 }

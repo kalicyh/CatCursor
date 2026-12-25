@@ -64,6 +64,8 @@ final class ControlCenterController: NSViewController {
 
     override func loadView() {
         let root = NSView(frame: NSRect(x: 0, y: 0, width: 1020, height: 760))
+        // Match the native tabs and hosted controls to the studio's fixed light backgrounds.
+        root.appearance = NSAppearance(named: .aqua)
         root.wantsLayer = true
         root.layer?.backgroundColor = NSColor(hex: "ECECE9").cgColor
 
@@ -147,7 +149,7 @@ struct PlaygroundSandboxView: NSViewRepresentable {
     final class SandboxHost: NSView {
         var model: Model!
         var state: ControlCenterState!
-        private let cat = CatView(frame: .zero)
+        private let cat = CatView(frame: .zero), sparks = SparkView(frame: .zero)
         private let follower = Follower()
         private var link: CADisplayLink?
         private var last: CFTimeInterval = 0
@@ -176,7 +178,7 @@ struct PlaygroundSandboxView: NSViewRepresentable {
             wantsLayer = true
             layer?.cornerRadius = 14
             layer?.masksToBounds = true
-            addSubview(cat)
+            addSubview(sparks); addSubview(cat)
             follower.jump(to: CGPoint(x: 200, y: 150))
         }
         required init?(coder: NSCoder) { fatalError() }
@@ -295,9 +297,11 @@ struct PlaygroundSandboxView: NSViewRepresentable {
             let now = l.timestamp
             let dt = last == 0 ? 1 / 60.0 : min(0.05, now - last); last = now
 
+            var cue: Act?
             if state.playgroundTrigger.nonce != lastTriggerNonce {
                 lastTriggerNonce = state.playgroundTrigger.nonce
                 let act = state.playgroundTrigger.act
+                cue = act
                 follower.anim.play(act, restart: true)
                 manualActUntil = now + Double(act.duration ?? 2.2)
             }
@@ -345,12 +349,16 @@ struct PlaygroundSandboxView: NSViewRepresentable {
                     }
                 }
                 follower.step(dt, m)
+                cue = follower.cue
             }
 
             let sz = CGSize(width: CGFloat(canvasW) * k, height: CGFloat(canvasH) * k)
             let origin = CGPoint(x: follower.pos.x - CGFloat(originU.x) * k, y: follower.pos.y - CGFloat(originU.y) * k)
             cat.frame = CGRect(origin: origin, size: sz)
-            cat.render(follower.anim, model.current, bones: model.showBones)
+            let style = model.current
+            sparks.frame = bounds
+            sparks.preview(dt, style, follower.anim, feet: follower.pos, k: k, cue: cue, inPlace: now < manualActUntil)
+            cat.render(follower.anim, style, bones: model.showBones)
             needsDisplay = true
         }
     }
@@ -474,16 +482,18 @@ final class Stage: ObservableObject {
     @Published var act = Act.idle
     @Published var bones = false
     var gait: Float { act == .run ? 2.7 : 1.5 }
-    func play(_ a: Act) { act = a; anim.play(a, restart: true) }
+    var cue: Act?
+    func play(_ a: Act) { act = a; cue = a; anim.play(a, restart: true) }
 }
 
 struct StageView: NSViewRepresentable {
     let stage: Stage, model: Model
     final class Host: NSView {
-        let cat = CatView(frame: .zero); var link: CADisplayLink?, last: CFTimeInterval = 0, stage: Stage!, model: Model!
-        override init(frame: NSRect) { super.init(frame: frame); addSubview(cat) }
+        let cat = CatView(frame: .zero), sparks = SparkView(frame: .zero)
+        var link: CADisplayLink?, last: CFTimeInterval = 0, stage: Stage!, model: Model!
+        override init(frame: NSRect) { super.init(frame: frame); addSubview(sparks); addSubview(cat) }
         required init?(coder: NSCoder) { fatalError() }
-        override func layout() { super.layout(); cat.frame = bounds }
+        override func layout() { super.layout(); sparks.frame = bounds; cat.frame = bounds }
         override func viewDidMoveToWindow() {
             link?.invalidate(); link = nil
             if window != nil {
@@ -499,8 +509,13 @@ struct StageView: NSViewRepresentable {
             guard let w = window, w.isVisible, !w.isMiniaturized, !isHiddenOrHasHiddenAncestor else { return }
             let dt = last == 0 ? 1 / 60.0 : min(0.05, l.timestamp - last); last = l.timestamp
             stage.anim.gait = stage.gait
-            if stage.anim.finished { stage.anim.play(stage.act, restart: true) }
-            stage.anim.step(Float(dt)); cat.render(stage.anim, model.current, bones: stage.bones)
+            if stage.anim.finished { stage.anim.play(stage.act, restart: true); stage.cue = stage.act }
+            stage.anim.step(Float(dt))
+            let style = model.current, k = bounds.width / CGFloat(canvasW)
+            let feet = CGPoint(x: CGFloat(originU.x) * k, y: CGFloat(originU.y) * k)
+            sparks.preview(dt, style, stage.anim, feet: feet, k: k, cue: stage.cue, inPlace: true)
+            stage.cue = nil
+            cat.render(stage.anim, style, bones: stage.bones)
         }
     }
     func makeNSView(context: Context) -> Host { let h = Host(frame: .zero); h.stage = stage; h.model = model; return h }
@@ -541,7 +556,7 @@ struct WorkshopTab: View {
                     }.pickerStyle(.segmented).labelsHidden()
                     ScrollView {
                         Group {
-                            if subTab == 0 { StyleEditor(model: model) }
+                            if subTab == 0 { StyleEditor(model: model).disabled(!model.canEditStyles) }
                             else { CursorSettings(model: model) }
                         }.padding(14)
                     }
@@ -549,6 +564,9 @@ struct WorkshopTab: View {
                 }.frame(width: 330)
             }
 
+            if let warning = model.styleWarning {
+                Text(warning).font(.system(size: 12)).foregroundStyle(.red)
+            }
             gallery
         }
         .padding(16)
@@ -561,10 +579,10 @@ struct WorkshopTab: View {
     private var gallery: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Text("36 个内置预设（猫咪 · 萌宠 · 熊猫 · 恐龙 · 海洋与极地 · 鸟类 · 新伙伴）& 自定义角色，点选即实时应用到桌面").font(.system(size: 12.5, weight: .bold))
+                Text("\(Style.builtins.count) 个内置预设（含超级英雄）与自定义角色，点选即可应用到桌面").font(.system(size: 12.5, weight: .bold))
                 Spacer()
-                Button("随机惊喜") { model.add(.random()) }.buttonStyle(Pill())
-                Button("复制当前角色") { model.duplicate() }.buttonStyle(Pill())
+                Button("随机惊喜") { model.add(.random()) }.buttonStyle(Pill()).disabled(!model.canEditStyles)
+                Button("复制当前角色") { model.duplicate() }.buttonStyle(Pill()).disabled(!model.canEditStyles)
                 if !model.current.isBuiltin { Button("删除") { confirmDelete = model.current }.buttonStyle(Pill()) }
             }
             ScrollViewReader { sc in
@@ -580,7 +598,9 @@ struct WorkshopTab: View {
                             }.buttonStyle(.plain).id(s.id)
                         }
                     }.padding(.bottom, 4)
-                }.onChange(of: model.selected) { _, n in withAnimation { sc.scrollTo(n, anchor: .center) } }
+                }
+                .onAppear { sc.scrollTo(model.selected, anchor: .center) }
+                .onChange(of: model.selected) { _, n in withAnimation { sc.scrollTo(n, anchor: .center) } }
             }
         }
     }
@@ -617,7 +637,7 @@ struct StyleEditor: View {
                 title("毛色与花纹")
                 Picker("花纹", selection: bind(\.pattern)) { ForEach(Pattern.allCases) { Text($0.label).tag($0) } }
                 color("主毛色", \.fur)
-                if s.pattern != .solid || s.animal == .bear { color(s.pattern == .panda ? "黑色斑块" : (s.pattern == .belly ? "肚皮颜色" : "副毛色"), \.fur2) }
+                if s.pattern != .solid || s.animal == .bear { color(s.pattern.isSuit ? "战衣颜色" : s.pattern == .panda ? "黑色斑块" : (s.pattern == .belly ? "肚皮颜色" : "副毛色"), \.fur2) }
                 color("耳内色", \.inner)
                 title("眼型与五官")
                 color("虹膜颜色", \.eye); color("瞳孔颜色", \.pupil)
@@ -701,12 +721,13 @@ struct StyleEditor: View {
                 if s.resolvedCrest != .none && s.accessory == .none { color("背饰颜色", \.accessoryColor) }
                 title("配饰")
                 Picker("穿戴", selection: bind(\.accessory)) { ForEach(Accessory.allCases) { Text($0.label).tag($0) } }
-                if s.accessory != .none { color("配饰颜色", \.accessoryColor) }
+                if s.accessory != .none || s.pattern.isSuit { color(s.pattern.isSuit ? "配饰与靴子颜色" : "配饰颜色", \.accessoryColor) }
+                Picker("超能力", selection: bind(\.power)) { ForEach(Power.allCases) { Text($0.label).tag($0) } }
             }
             title("贴纸描边与台词")
             color("描边颜色", \.outline); slider("描边粗细", \.outlineWidth, 0...2)
             HStack { Text("叫声气泡"); TextField("MEOW!", text: Binding(get: { s.word }, set: { v in model.edit { $0.word = String(v.prefix(10)) } })).textFieldStyle(.roundedBorder) }
-            color("爱心/星星色", \.accent)
+            color(!pic && s.power != .none ? "特效颜色" : "爱心/星星色", \.accent)
         }.font(.system(size: 12.5)).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -743,8 +764,8 @@ struct MechanismStageView: NSViewRepresentable {
     let state: ControlCenterState
 
     final class MechHost: NSView {
-        let cat = CatView(frame: .zero)
-        let anim = Animator()
+        let cat = CatView(frame: .zero), sparks = SparkView(frame: .zero)
+        let anim = Animator(), powers = PowerFrames()
         var model: Model!
         var state: ControlCenterState!
         var link: CADisplayLink?
@@ -752,9 +773,9 @@ struct MechanismStageView: NSViewRepresentable {
         private var playingT: Float = 0
         private var lastAct: Act = .walk
 
-        override init(frame: NSRect) { super.init(frame: frame); addSubview(cat) }
+        override init(frame: NSRect) { super.init(frame: frame); addSubview(sparks); addSubview(cat) }
         required init?(coder: NSCoder) { fatalError() }
-        override func layout() { super.layout(); cat.frame = bounds }
+        override func layout() { super.layout(); sparks.frame = bounds; cat.frame = bounds }
         override func viewDidMoveToWindow() {
             link?.invalidate(); link = nil
             if window != nil {
@@ -774,7 +795,7 @@ struct MechanismStageView: NSViewRepresentable {
             let dt = last == 0 ? 1 / 60.0 : min(0.05, l.timestamp - last); last = l.timestamp
             let act = state.mechAct
             let dur = act.cycleDuration
-            if act != lastAct {
+            if act != lastAct || anim.act != act {
                 lastAct = act
                 anim.play(act, restart: true)
                 playingT = dur * Float(state.mechFrame) / 24.0
@@ -792,7 +813,10 @@ struct MechanismStageView: NSViewRepresentable {
                 playingT = dur * Float(state.mechFrame) / 24.0
                 anim.seek(playingT)
             }
-            cat.render(anim, model.current, bones: state.mechBones)
+            let style = model.current
+            let frame = powers.sample(style, act: act, heading: anim.heading, t: playingT)
+            sparks.show(frame, CGRect(x: 0, y: 0, width: CGFloat(canvasW), height: CGFloat(canvasH)))
+            cat.render(anim, style, bones: state.mechBones)
         }
     }
 

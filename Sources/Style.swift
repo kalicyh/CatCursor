@@ -117,10 +117,13 @@ enum Animal: String, Codable, CaseIterable, Identifiable {
 
 enum Pattern: Int, Codable, CaseIterable, Identifiable {
     case solid, tabby, tuxedo, patches, points, spots, panda, redpanda, belly, scales, feather, giraffe
+    case suit = 12, hood = 13
+    var isSuit: Bool { self == .suit || self == .hood }
     var id: Int { rawValue }
     var label: String {
         ["纯色 · Solid", "虎斑 · Tabby", "燕尾 · Tuxedo", "三花斑块 · Patches", "重点色 · Points", "波点 · Spots",
-         "熊猫黑白 · Panda", "小熊猫面纹 · Red Panda", "恐龙肚皮 · Dino belly", "鱼鳞 · Scales", "羽毛 · Feathers", "长颈鹿斑纹 · Giraffe patches"][rawValue]
+         "熊猫黑白 · Panda", "小熊猫面纹 · Red Panda", "恐龙肚皮 · Dino belly", "鱼鳞 · Scales", "羽毛 · Feathers", "长颈鹿斑纹 · Giraffe patches",
+         "战衣与面罩 · Hero mask", "战衣与头套 · Hero hood"][rawValue]
     }
 }
 
@@ -143,10 +146,10 @@ enum Crest: String, Codable, CaseIterable, Identifiable {
 }
 
 enum Accessory: String, Codable, CaseIterable, Identifiable {
-    case none, collar, bow, santa
+    case none, collar, bow, santa, cape
     var id: String { rawValue }
     var label: String {
-        ["none": "无 · None", "collar": "铃铛项圈 · Collar", "bow": "蝴蝶结 · Bow", "santa": "圣诞帽 · Santa Hat"][rawValue]!
+        ["none": "无 · None", "collar": "铃铛项圈 · Collar", "bow": "蝴蝶结 · Bow", "santa": "圣诞帽 · Santa Hat", "cape": "披风 · Cape"][rawValue]!
     }
 }
 
@@ -179,6 +182,11 @@ struct Style: Codable, Identifiable, Equatable {
     var imageFile: String? = nil
     var tailKind: TailKind = .auto
     var crest: Crest = .auto
+    var hero: Power?
+    var power: Power {
+        get { hero ?? .none }
+        set { hero = newValue == .none ? nil : newValue }
+    }
 
     var resolvedTail: TailKind { tailKind == .auto ? animal.defaultTail : tailKind }
     var resolvedCrest: Crest { crest == .auto ? animal.defaultCrest : crest }
@@ -220,7 +228,13 @@ struct Style: Codable, Identifiable, Equatable {
         "squirrel": "小松鼠",
         "pig": "小粉猪",
         "hedgehog": "小刺猬",
-        "giraffe": "长颈鹿"
+        "giraffe": "长颈鹿",
+        "voltpaw": "闪电猫",
+        "emberfox": "烈焰狐",
+        "frostbun": "冰霜兔",
+        "bouldor": "撼地熊",
+        "duskclaw": "暗影猫",
+        "novahound": "星尘犬"
     ]
 
     var displayName: String {
@@ -269,6 +283,13 @@ struct Style: Codable, Identifiable, Equatable {
         Style(id: "pig", name: "Pink Pig", animal: .pig, pattern: .patches, fur: "F2A7B5", fur2: "F7DDE2", eye: "3A2028", pupil: "1A0E12", pupilSize: 0.84, eyeSize: 0.98, outline: "FFEFF2", inner: "F27C90", nose: true, accent: "F27C90", accessoryColor: "F27C90", chub: 1.26, head: 1.06, ears: 1.0, tail: 0.55, fluff: 1.0, word: "OINK!"),
         Style(id: "hedgehog", name: "Hedgehog", animal: .hedgehog, pattern: .solid, fur: "9A7856", fur2: "E8DAC4", eye: "1A1210", pupil: "080605", pupilSize: 0.86, eyeSize: 1.06, outline: "FBF3E6", inner: "D8C4A8", nose: true, accent: "6B4A2E", accessoryColor: "6B4A2E", chub: 1.18, head: 0.96, ears: 0.7, tail: 0.4, fluff: 1.0, word: "HISS!"),
         Style(id: "giraffe", name: "Giraffe", animal: .giraffe, pattern: .giraffe, fur: "F0C264", fur2: "8A5A22", eye: "2A1C10", pupil: "140C06", pupilSize: 0.78, eyeSize: 1.08, outline: "FFF6DE", inner: "C08A4A", nose: false, accent: "6B4A2E", accessoryColor: "6B4A2E", chub: 1.06, head: 0.96, ears: 0.95, tail: 0.8, fluff: 1.0, word: "MOO!"),
+        // Heroes: fur2 is the suit, accessoryColor the cape and boots, accent the power.
+        Style(id: "voltpaw", name: "Voltpaw", animal: .cat, pattern: .hood, fur: "FFD9A0", fur2: "4B2A9B", eye: "FFFFFF", pupil: "1B1036", pupilSize: 0.72, inner: "FFC83D", nose: true, accent: "27C4F5", accessory: .cape, accessoryColor: "FFC21F", word: "ZAP!", hero: .lightning),
+        Style(id: "emberfox", name: "Emberfox", animal: .fox, pattern: .suit, fur: "E2642B", fur2: "2C2A33", eye: "FFFFFF", pupil: "1A0E0A", pupilSize: 0.75, eyeSize: 0.95, inner: "3A2019", nose: true, accent: "FF7A1A", accessory: .cape, accessoryColor: "E8352B", ears: 1.05, tail: 1.05, fluff: 2.6, word: "FWOOSH!", hero: .fire),
+        Style(id: "frostbun", name: "Frostbun", animal: .bunny, pattern: .suit, fur: "FFFFFF", fur2: "3D8FD1", eye: "FFFFFF", pupil: "123A5E", pupilSize: 0.78, outline: "D3E6F2", inner: "A9DCF5", nose: true, accent: "5BC4F0", accessory: .cape, accessoryColor: "BFEAFB", word: "BRRR!", hero: .ice),
+        Style(id: "bouldor", name: "Bouldor", animal: .bear, pattern: .suit, fur: "A8704A", fur2: "1F8A63", eye: "FFFFFF", pupil: "160C07", pupilSize: 0.75, eyeSize: 0.9, inner: "D9B48C", nose: true, accent: "E0A03A", accessory: .cape, accessoryColor: "E8702A", chub: 1.24, word: "BOOM!", hero: .quake),
+        Style(id: "duskclaw", name: "Duskclaw", animal: .cat, pattern: .hood, fur: "8D8797", fur2: "1E1B2B", eye: "7CF0B4", pupil: "10131A", pupilSize: 0.5, inner: "4A3F6B", accent: "7A4FE0", accessory: .cape, accessoryColor: "5038B0", word: "POOF!", hero: .shadow),
+        Style(id: "novahound", name: "Novahound", animal: .dog, pattern: .suit, fur: "FFF4E2", fur2: "0F8B8D", eye: "FFFFFF", pupil: "1B110B", pupilSize: 0.78, outline: "CDB79C", inner: "A86A3D", nose: true, accent: "FFC933", accessory: .cape, accessoryColor: "F0569A", word: "TA-DA!", hero: .stars),
     ]
     var isBuiltin: Bool { Style.builtins.contains { $0.id == id } }
 
@@ -279,7 +300,7 @@ struct Style: Codable, Identifiable, Equatable {
         s.name = ["饼干 Biscuit", "像素 Pixel", "麻薯 Mochi", "面条 Noodle", "华夫 Waffles", "酸瓜 Pickle", "彗星 Comet", "橄榄 Olive", "豆腐 Tofu", "闪电 Ziggy"].randomElement()!
         s.animal = [.cat, .cat, .cat, .fox, .bunny, .bear, .dog, .panda, .redpanda, .trex, .triceratops, .stegosaurus, .pinkdino, .fish, .rooster, .goose, .shark, .seal, .capybara, .corgi, .penguin, .dolphin, .turtle, .owl, .crab, .frog, .squirrel, .pig, .hedgehog, .giraffe].randomElement()!
         s.word = s.animal.word
-        s.pattern = Pattern.allCases.randomElement()!
+        s.pattern = Pattern.allCases.filter { !$0.isSuit }.randomElement()!
         let h = CGFloat.random(in: 0...1), dark = Bool.random()
         s.fur = hex(h, .random(in: 0.15...0.7), dark ? .random(in: 0.1...0.35) : .random(in: 0.75...1))
         s.fur2 = hex(h + .random(in: -0.08...0.08), .random(in: 0.2...0.7), dark ? .random(in: 0.6...1) : .random(in: 0.3...0.6))
@@ -299,9 +320,9 @@ struct Style: Codable, Identifiable, Equatable {
 }
 
 extension Style {
-    private enum CodingKeys: String, CodingKey {
+    enum CodingKeys: String, CodingKey {
         case id, name, animal, pattern, fur, fur2, eye, pupil, pupilSize, eyeSize, outline, outlineWidth, inner, nose, accent
-        case accessory, accessoryColor, chub, head, ears, tail, fluff, word, emoji, imageFile, tailKind, crest
+        case accessory, accessoryColor, chub, head, ears, tail, fluff, word, emoji, imageFile, tailKind, crest, hero
     }
 
     /// Styles saved before the panda and dinosaur update have no tailKind / crest, so missing keys fall back to defaults.
@@ -312,6 +333,13 @@ extension Style {
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? d.name
         animal = try c.decodeIfPresent(Animal.self, forKey: .animal) ?? d.animal
         pattern = try c.decodeIfPresent(Pattern.self, forKey: .pattern) ?? d.pattern
+        // Original v1.3 used 6/7 for mask/hood, even without a cape or power.
+        // Studio has always saved tailKind and crest alongside its panda patterns.
+        if !c.contains(.tailKind), !c.contains(.crest), [.cat, .fox, .bunny, .bear, .dog, .picture].contains(animal) {
+            if pattern == .panda { pattern = .suit }
+            if pattern == .redpanda { pattern = .hood }
+        }
+        hero = try c.decodeIfPresent(Power.self, forKey: .hero)
         fur = try c.decodeIfPresent(String.self, forKey: .fur) ?? d.fur
         fur2 = try c.decodeIfPresent(String.self, forKey: .fur2) ?? d.fur2
         eye = try c.decodeIfPresent(String.self, forKey: .eye) ?? d.eye

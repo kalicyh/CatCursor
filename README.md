@@ -4,8 +4,10 @@
 
 ## 核心特性
 
-1. **36 个内置角色 + 无限 DIY 捏脸**
-   - 内置午夜黑猫（Midnight）、橘子虎斑（Marmalade）、燕尾绅士（Tuxedo）、三花团子（Calico）、暹罗奶茶（Siamese）、烟灰胖喵（Smoke）、绒尾赤狐（Fox）、垂耳雪兔（Bunny）、蜂蜜棕熊（Bear）、奶斑小狗（Puppy）、圣诞黑喵（Santa Paws）、萌蛙表情（Emoji）、大熊猫（Panda）、小熊猫（Red Panda）、霸王龙（T-Rex）、三角龙（Triceratops）、剑龙（Stegosaurus）、糖果粉恐龙（Pink Dino）、金鱼（Goldfish）、蓝吊鱼（Blue Tang）、公鸡（Rooster）、鹅（Goose）、大白鲨（Great White Shark）、小海豹（Harbor Seal）、水豚卡皮巴拉（Capybara）、柯基犬（Corgi）、帝企鹅（Emperor Penguin）、小海豚（Bottlenose Dolphin）、小海龟（Sea Turtle）、猫头鹰（Owl）、花蟹（Flower Crab）、绿皮蛙（Tree Frog）、小松鼠（Squirrel）、小粉猪（Pink Pig）、小刺猬（Hedgehog）与长颈鹿（Giraffe）。
+1. **42 个内置角色 + 无限 DIY 捏脸**
+   - **超级英雄** 包括闪电猫（Voltpaw）、烈焰狐（Emberfox）、冰霜兔（Frostbun）、撼地熊（Bouldor）、暗影猫（Duskclaw）和星尘犬（Novahound）。在菜单栏的「切换角色 → 超级英雄」中选择，快速移动鼠标可看到拖尾，点击可触发对应的爆发特效。
+   - 在「捏脸工坊」可分别选择战衣与面罩、战衣与头套、披风、超能力和特效颜色。将「超能力」设为「无」可保留外观并关闭特效。贴纸不显示超能力。游乐场、动作预览和 24 帧 PNG 导出都支持特效。
+   - 其余角色包括午夜黑猫（Midnight）、橘子虎斑（Marmalade）、燕尾绅士（Tuxedo）、三花团子（Calico）、暹罗奶茶（Siamese）、烟灰胖喵（Smoke）、绒尾赤狐（Fox）、垂耳雪兔（Bunny）、蜂蜜棕熊（Bear）、奶斑小狗（Puppy）、圣诞黑喵（Santa Paws）、萌蛙表情（Emoji）、大熊猫（Panda）、小熊猫（Red Panda）、霸王龙（T-Rex）、三角龙（Triceratops）、剑龙（Stegosaurus）、糖果粉恐龙（Pink Dino）、金鱼（Goldfish）、蓝吊鱼（Blue Tang）、公鸡（Rooster）、鹅（Goose）、大白鲨（Great White Shark）、小海豹（Harbor Seal）、水豚卡皮巴拉（Capybara）、柯基犬（Corgi）、帝企鹅（Emperor Penguin）、小海豚（Bottlenose Dolphin）、小海龟（Sea Turtle）、猫头鹰（Owl）、花蟹（Flower Crab）、绿皮蛙（Tree Frog）、小松鼠（Squirrel）、小粉猪（Pink Pig）、小刺猬（Hedgehog）与长颈鹿（Giraffe）。
    - **游鱼 · Fish** 拥有专属的身体结构：水平纺锤形鱼身、背鳍帆、胸鳍与腹鳍、以及随游动起伏的扇形尾鳍；动作改为「游泳波」而非四足行走，并配有专属的「BLUB!」气泡音效。
    - **家禽 · Poultry** 同样拥有独立身体结构：公鸡带锯齿鸡冠、肉垂、尖锐弯钩喙与两片高翘镰刀尾羽；鹅则为修长的 S 形长颈与短钝喙。两者的动作改为「踱步摇摆」，并配有专属的「COCK-A-DOODLE!」鸡鸣与「HONK!」鹅叫音效。
    - **新伙伴 · New Friends** 六个物种各有专属身体结构与动作逻辑：
@@ -27,7 +29,14 @@
    - **骨骼与机制（Mechanism）**：居中 Metal 预览台、20 动作选择器、3×3 朝向方向盘、24 帧进度条、单帧步进与 0.25x/0.5x/1x 倍速播放。
    - **帧动画表（Sprite Sheet）**：实时 24 帧（6×4）网格预览，点击任意帧跳转单帧检查，支持通过 `NSSavePanel` 一键导出透明 PNG 精灵图。
 5. **物理毛线球、真实音效与省电帧率**
-   - 支持抛甩/回弹毛线球；内置 17 个真实 WAV 互动音效并支持音量/静音调节；静止或打盹时自动降至 30fps / 15fps 节省 CPU。
+   - 支持抛甩/回弹毛线球；内置 34 个 WAV 互动音效并支持音量/静音调节；静止或打盹时自动降至 30fps / 15fps 节省 CPU。
+
+## 自定义角色与旧版配置
+
+- 自定义角色和贴纸保存在 `~/Library/Application Support/CatCursor Studio/`。新目录还没有 `styles.json` 时，应用会从原版和旧增强版共用的 `~/Library/Application Support/Cat Cursor/` 导入角色及其引用的本地贴纸，保留旧文件。之后两边独立保存，清空自定义角色也不会重新导入。
+- 原版 v1.3 的战衣和头套花纹编号 6、7 导入后改用 12、13。增强版的大熊猫和小熊猫花纹仍用 6、7。应用根据物种和增强版写入的 `tailKind`、`crest` 字段区分两套编号。
+- 个别角色无法识别时，其他角色仍可编辑，保存时保留未识别的记录和额外字段。整个文件损坏时，捏脸工坊会提示并暂停编辑。配置在运行期间被其他程序改写时，应用会提示保存冲突，保留磁盘上的版本。
+- 指定 `CATCURSOR_DIR` 可改用测试目录并跳过旧目录导入。日常光标偏好仍使用增强版的 `local.catcursor.studio`。
 
 ## 目录结构
 
@@ -35,15 +44,17 @@
 CatCursor/
 ├── build.sh                  # 一键原生编译、图标生成、音频打包与 ad-hoc 签名脚本
 ├── README.md                 # 项目说明文档
-├── Sounds/                   # 17 个真实 WAV 互动音效
+├── Sounds/                   # 34 个 WAV 互动音效
 └── Sources/
     ├── main.swift            # 菜单栏、全局快捷键 (⌃⌥⌘C) 与应用生命周期
-    ├── Model.swift           # 持久化配置与自定义样式存储
-    ├── Style.swift           # 36 个内置角色与 DIY 样式数据模型
+    ├── Model.swift           # 光标偏好与角色编辑
+    ├── StyleStore.swift      # 角色读写、旧版迁移与贴纸路径检查
+    ├── Style.swift           # 42 个内置角色与 DIY 样式数据模型
     ├── Pose.swift            # 20+ 种动作状态、弹簧骨骼动力学与鱼类/禽类专属姿态
     ├── Rig.swift             # 3D 投影骨骼与图元构建
     ├── Renderer.swift        # Metal 渲染管线与自定义着色器
     ├── Effects.swift         # 气泡/Zzz/爱心/星星/尘土/晕眩水洼与红蓝黄虚线骨骼
+    ├── Powers.swift          # 超能力粒子、Metal 特效层与逐帧预览
     ├── CatView.swift         # Metal + CoreAnimation 实时视图
     ├── Follower.swift        # 光标追踪、窗口顶栏攀爬与行为状态机
     ├── Overlay.swift         # 桌面悬浮层、WindowPerchScanner、物理毛线球与自适应帧率
@@ -65,8 +76,11 @@ CatCursor/
 # 启动应用
 open build/CatCursor.app
 
-# 运行内置状态机逻辑自测
-./build/CatCursor.app/Contents/MacOS/CatCursor --logictest
+# 在独立目录运行状态机、英雄特效和配置兼容自测
+CATCURSOR_DIR="$(mktemp -d)" ./build/CatCursor.app/Contents/MacOS/CatCursor --logictest
+
+# 导出 6 个超级英雄的奔跑与点击效果预览
+./build/CatCursor.app/Contents/MacOS/CatCursor --heroes build/heroes.png
 ```
 
 ## 开源致谢

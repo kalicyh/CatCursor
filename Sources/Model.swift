@@ -5,7 +5,9 @@ import ServiceManagement
 final class Model: ObservableObject {
     /// Tests set CATCURSOR_DIR and get their own settings, so they never touch the real ones.
     private let d = ProcessInfo.processInfo.environment["CATCURSOR_DIR"] == nil ? UserDefaults.standard : UserDefaults(suiteName: "local.catcursor.test")!
-    private let file = Store.folder.appendingPathComponent("styles.json")
+    private let store: StyleStore
+    @Published private(set) var styleWarning: String?
+    var canEditStyles: Bool { store.loaded }
     @Published var custom: [Style] = [] { didSet { scheduleSave() } }
     @Published var selected: String { didSet { d.set(selected, forKey: "selected"); changed() } }
     @Published var enabled: Bool { didSet { d.set(enabled, forKey: "enabled"); onToggle?(enabled) } }
@@ -23,7 +25,8 @@ final class Model: ObservableObject {
     var onToggle: ((Bool) -> Void)?, onStyle: (() -> Void)?
     private var saving: DispatchWorkItem?
 
-    init() {
+    init(store: StyleStore = StyleStore()) {
+        self.store = store
         d.register(defaults: [
             "selected": "midnight", "enabled": true, "size": 72, "opacity": 1,
             "hidePointer": true, "showDot": true, "hideTyping": true, "naps": true,
@@ -35,9 +38,12 @@ final class Model: ObservableObject {
         hideTyping = d.bool(forKey: "hideTyping"); naps = d.bool(forKey: "naps")
         sounds = d.bool(forKey: "sounds"); soundVolume = d.double(forKey: "soundVolume")
         showBones = d.bool(forKey: "showBones"); windowPerching = d.bool(forKey: "windowPerching")
-        if let x = try? Data(contentsOf: file) {
-            if let l = try? JSONDecoder().decode([Style].self, from: x) { custom = l }
-            else { try? FileManager.default.copyItem(at: file, to: Store.folder.appendingPathComponent("styles-unreadable-\(Int(Date().timeIntervalSince1970)).json")) }
+        do {
+            custom = try store.load()
+            styleWarning = store.warning
+            if !all.contains(where: { $0.id == selected }) { selected = "midnight" }
+        } catch {
+            styleWarning = "无法读取角色配置，已暂停编辑并保留原文件。\(error.localizedDescription)"
         }
     }
     var all: [Style] { Style.builtins + custom }
@@ -76,5 +82,15 @@ final class Model: ObservableObject {
         saving?.cancel(); let w = DispatchWorkItem { [weak self] in self?.save() }; saving = w
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: w)
     }
-    func save() { if let x = try? JSONEncoder().encode(custom) { try? x.write(to: file, options: .atomic) } }
+    func save() {
+        guard store.loaded else { return }
+        do {
+            try store.save(custom)
+            styleWarning = store.warning
+        } catch CocoaError.fileWriteFileExists {
+            styleWarning = "角色配置已被其他程序修改，本次编辑未保存。请重新打开应用。"
+        } catch {
+            styleWarning = "角色配置未保存。\(error.localizedDescription)"
+        }
+    }
 }

@@ -115,6 +115,7 @@ final class Overlay: NSObject {
     private var scanInFlight = false
     private var arrowSig = "", glyphSig = ""
     let yarn = Yarn()
+    private(set) var power: PowerLayer?
     var script: ((Double) -> MouseSample?)?
     private var scriptT = 0.0
     private(set) var running = false
@@ -151,7 +152,7 @@ final class Overlay: NSObject {
         running = false; link?.invalidate(); link = nil
         monitors.forEach(NSEvent.removeMonitor); monitors = []
         observers.forEach(NSWorkspace.shared.notificationCenter.removeObserver); observers = []
-        win.orderOut(nil); dotWin.orderOut(nil); yarn.remove(); SystemPointer.show()
+        win.orderOut(nil); dotWin.orderOut(nil); power?.hide(); yarn.remove(); SystemPointer.show()
     }
     private func makeLink() {
         link?.invalidate()
@@ -241,7 +242,14 @@ final class Overlay: NSObject {
             win.setFrame(CGRect(x: follower.pos.x - CGFloat(originU.x) * q, y: follower.pos.y - CGFloat(originU.y) * q, width: sz.width * r, height: sz.height * r), display: false)
         } else if win.frame.size != sz { win.setFrame(CGRect(origin: o, size: sz), display: false) }
         else if o != win.frame.origin { win.setFrameOrigin(o) }
-        cat.render(follower.anim, model.current, bones: model.showBones)
+        let style = model.current
+        cat.render(follower.anim, style, bones: model.showBones)
+        if style.power != .none && style.animal != .picture {
+            if power == nil { power = PowerLayer() }
+            power?.step(dt, style, follower, k: q, alpha: win.alphaValue, quiet: typingHidden)
+        } else if let power {
+            power.hide(); self.power = nil
+        }
 
         let showDot = model.showDot && model.hidePointer && !typingHidden
         dotWin.alphaValue = showDot ? 1 : 0
@@ -250,7 +258,7 @@ final class Overlay: NSObject {
 
         // Keep active rendering locked at native refresh (60fps on 60Hz, 120fps on ProMotion) without
         // mid-motion frame-rate switching; only step down after sustained stillness or deep sleep.
-        let quiet = follower.idle > 3.0 && hypot(follower.pos.x - wasP.x, follower.pos.y - wasP.y) < 0.05 && !yarn.moving
+        let quiet = follower.idle > 3.0 && hypot(follower.pos.x - wasP.x, follower.pos.y - wasP.y) < 0.05 && !yarn.moving && power?.showing != true
         let want: Float = (follower.anim.act == .sleep && follower.idle > 45) ? 15 : (quiet ? 30 : 120)
         if l.preferredFrameRateRange.preferred != want {
             let minF: Float = want == 120 ? 60 : want

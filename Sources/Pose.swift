@@ -170,6 +170,15 @@ final class Animator {
     var rollAngle: Float = 0
     var rollSpeed: Float = 5
     var loudness: Float = 0.7
+    private(set) var wind: Float = 0
+    private var capeLift: Float {
+        switch act {
+        case .run: return 1
+        case .walk, .drag: return 0.45
+        case .fall: return 0.7
+        default: return 0
+        }
+    }
     /// Set when the current character is a fish: the body plan and the poses change
     /// completely, because a fish swims instead of walking on four legs.
     var isFish = false
@@ -212,10 +221,11 @@ final class Animator {
         if a == .roll { rollAngle = 0 }
     }
     func snap() { pose = target(); motion = Pose.still }
-    func seek(_ x: Float) { t = x; time = x; phase = frac(x * gait); rollAngle = x * rollSpeed; snap() }
+    func seek(_ x: Float) { t = x; time = x; phase = frac(x * gait); rollAngle = x * rollSpeed; wind = capeLift; snap() }
 
     func step(_ dt: Float) {
         time += dt
+        wind += (capeLift - wind) * (1 - exp(-7 * dt))
         let d = act.duration
         if held, act == .leftPaw || act == .rightPaw || act == .bothPaws, t > 0.16 { t = 0.16 } else { t += dt }
         if let d, t > d { t = d }

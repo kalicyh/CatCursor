@@ -69,11 +69,11 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         t.keyEquivalentModifierMask = [.control, .option, .command]; t.target = self; m.addItem(t)
         m.addItem(.separator())
 
-        // Characters submenu (30 built-ins + custom), cleanly ordered by category
-        let styles = NSMenuItem(title: "切换角色（36 预设 + 自定义）", action: nil, keyEquivalent: ""), sub = NSMenu()
+        let styles = NSMenuItem(title: "切换角色（\(Style.builtins.count) 预设 + 自定义）", action: nil, keyEquivalent: ""), sub = NSMenu()
         func header(_ t: String) { let h = NSMenuItem(title: t, action: nil, keyEquivalent: ""); h.isEnabled = false; sub.addItem(h) }
         func category(_ s: Style) -> String {
             if !s.isBuiltin { return "自定义 · Custom" }
+            if s.power != .none { return "超级英雄 · Superheroes" }
             if s.animal.isPanda { return "熊猫 · Pandas" }
             if s.animal.isDino { return "恐龙 · Dinosaurs" }
             if s.animal.isOceanOrPolar { return "海洋与极地 · Ocean & Polar" }
@@ -81,7 +81,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
             if s.animal.isCrab || s.animal.isFrog || s.animal.isSquirrel || s.animal == .pig || s.animal == .hedgehog || s.animal.isGiraffe { return "新伙伴 · New Friends" }
             return "猫咪与萌宠 · Cats & Friends"
         }
-        let order = ["猫咪与萌宠 · Cats & Friends", "熊猫 · Pandas", "恐龙 · Dinosaurs", "海洋与极地 · Ocean & Polar", "鸟类 · Birds", "新伙伴 · New Friends", "自定义 · Custom"]
+        let order = ["猫咪与萌宠 · Cats & Friends", "超级英雄 · Superheroes", "熊猫 · Pandas", "恐龙 · Dinosaurs", "海洋与极地 · Ocean & Polar", "鸟类 · Birds", "新伙伴 · New Friends", "自定义 · Custom"]
         var firstGroup = true
         for grp in order {
             let items = model.all.filter { category($0) == grp }
@@ -161,6 +161,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
 
 let args = CommandLine.arguments
 if let i = args.firstIndex(of: "--sheet"), args.count > i + 1 { Still.sheet(args[i + 1]); exit(0) }
+if let i = args.firstIndex(of: "--heroes"), args.count > i + 1 { Still.heroes(args[i + 1]); exit(0) }
 if let i = args.firstIndex(of: "--chars"), args.count > i + 1 { Still.chars(args[i + 1]); exit(0) }
 if let i = args.firstIndex(of: "--char"), args.count > i + 2 { Still.char(args[i + 1], args[i + 2]); exit(0) }
 if let i = args.firstIndex(of: "--icon"), args.count > i + 2 { if let g = Still.appIcon(Style.builtins[0], px: Int(args[i + 1])!) { Still.png(g, args[i + 2]) }; exit(0) }
