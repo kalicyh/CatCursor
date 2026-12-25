@@ -1,12 +1,16 @@
 # ─────────────────────────────────────────────────────────────
 # CatCursor · 喵趣光标
-# 原生 macOS 桌面宠物 · Swift + AppKit + Metal + CoreAnimation
+# macOS · Swift + AppKit + Metal / Windows · C# + WPF + Direct3D
 # 构建方式：./build.sh（swiftc 直接编译，无 Xcode 工程、无 SPM）
 # ─────────────────────────────────────────────────────────────
 
 # ── 构建产物 ────────────────────────────────────────────────
 # build.sh 产出 build/CatCursor.app 与 build/Cat.iconset
 build/
+windows/bin/
+windows/obj/
+windows/out/
+.vs/
 *.app/
 *.iconset/
 *.icns

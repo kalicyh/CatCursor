@@ -1,0 +1,77 @@
+name: Windows app
+on:
+  workflow_dispatch:
+  push:
+    branches: [master, main, windows]
+    paths: ['windows/**', 'Sounds/**', '.github/workflows/windows.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults: { run: { working-directory: windows, shell: pwsh } }
+    env: { CATCURSOR_DIR: '${{ github.workspace }}\settings' }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          dotnet build -c Release -o out -nologo -v q
+          if ($LASTEXITCODE) { exit 1 }
+          mkdir ../shots, ../settings -Force | Out-Null
+          if (!(Test-Path cat.ico)) {
+            $p = Start-Process "out/Cat Cursor.exe" -ArgumentList '--icon', 'cat.ico' -Wait -PassThru
+            if ($p.ExitCode) { Get-Content "$env:TEMP/catcursor-error.txt"; exit 1 }
+            Copy-Item cat.ico ../shots; dotnet build -c Release -o out -nologo -v q
+          }
+          Get-ChildItem out | Format-Table Name, Length
+      - name: Verify Direct3D 12 WARP and Direct3D 11 independently
+        run: |
+          $failed = $false
+          foreach ($backend in 'warp12', 'd3d11') {
+            $env:CATCURSOR_RENDERER = $backend
+            $dir = Join-Path (Resolve-Path ../shots) $backend
+            $p = Start-Process "out/Cat Cursor.exe" -ArgumentList '--rendertest', "`"$dir`"" -PassThru
+            $null = $p.Handle
+            if (!$p.WaitForExit(90000)) { $p.Kill(); $failed = $true; continue }
+            $log = Join-Path $dir renderer.txt
+            if (Test-Path $log) { Get-Content $log } else { $failed = $true }
+            if ($p.ExitCode -ne 0) { $failed = $true }
+          }
+          Remove-Item Env:CATCURSOR_RENDERER
+          if ($failed) { throw 'A Direct3D renderer failed its pixel checks' }
+      - name: Test
+        run: |
+          $bad = 0; $s = (Resolve-Path ../shots).Path
+          function Go($flag, $arg) { $env:CATCURSOR_DIR = "$pwd\..\settings\$($flag.Trim('-'))$(Split-Path $arg -Leaf)"; $p = Start-Process "out/Cat Cursor.exe" -ArgumentList $flag, "`"$arg`"" -PassThru; $null = $p.Handle; @{ p = $p; flag = $flag } }
+          function Done($l) { foreach ($x in $l) { if (!$x.p.WaitForExit(110000)) { "$($x.flag) hung"; $x.p.Kill(); $script:bad = 1 } elseif ($x.p.ExitCode) { "$($x.flag) returned $($x.p.ExitCode)"; $script:bad = 1 } } }
+          Done @((Go '--logictest' "$s\logic.txt"), (Go '--sheet' "$s\sheet.png"), (Go '--studiotest' $s))
+          Done @((Go '--heroes' "$s\heroes.png"), (Go '--chars' "$s\chars.png"), (Go '--studiotest' "$s\again"))
+          Done @(, (Go '--screentest' $s))
+          Get-ChildItem $s -Recurse -Filter *.txt | Get-Content | Where-Object { $_ }
+          if (Test-Path "$env:TEMP/catcursor-error.txt") { Get-Content "$env:TEMP/catcursor-error.txt" }
+          Get-ChildItem ../settings -Recurse -Filter errors.txt | Get-Content
+          exit $bad
+      - name: Start it for real, then kill it
+        run: |
+          $e = (Resolve-Path "out/Cat Cursor.exe").Path; $p = Start-Process $e -PassThru; Start-Sleep 6
+          if ($p.HasExited) { "It closed by itself"; exit 1 }
+          "running, memory {0:N0} MB, processor {1:N1} s in 6 s" -f ($p.WorkingSet64 / 1MB), $p.TotalProcessorTime.TotalSeconds
+          try {
+            if (@(Get-Process 'Cat Cursor').Count -ne 2) { throw 'Missing main app or cursor guard' }
+            $second = Start-Process $e -PassThru
+            if (!$second.WaitForExit(10000)) { $second.Kill(); throw 'Second launch did not exit' }
+            if ($second.ExitCode -ne 0 -or @(Get-Process 'Cat Cursor').Count -ne 2) { throw 'Single instance check failed' }
+          } finally {
+            if (!$p.HasExited) { $p.Kill() }
+          }
+          Start-Sleep 2
+          if (Get-Process 'Cat Cursor' -ErrorAction SilentlyContinue) { throw 'Cursor guard did not exit' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows
+          path: |
+            windows/out/Cat Cursor.exe
+            windows/out/Cat Cursor.exe.config
+            shots
