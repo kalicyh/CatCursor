@@ -13,11 +13,6 @@ struct Prim {               // one rounded bone, already projected to the screen
     var up: SIMD4<Float>    // "back of the cat" direction in view space, w = blend softness
     var info: SIMD4<Float>  // part, t0, t1, which ear (1 or -1)
     var bb: SIMD4<Float>    // screen-space bounds x0,y0,x1,y1, used to reject pixels early
-    /// How high the lower end of the bone is above the ground, in world units.
-    /// The ground is a plane, so this is the only honest way to ask whether
-    /// a foot is touching it: on the screen the near feet are lower than the
-    /// far ones.
-    var ground: Float = 0
 }
 struct Uniforms {
     var view = SIMD4<Float>()       // px per unit, height px, prim count, time
@@ -35,6 +30,15 @@ enum Part: Float { case body = 0, neck, head, foreleg, forelow, hindleg, hindlow
 
 struct RigFrame {
     var prims: [Prim] = []
+    /// How high the lower end of each primitive is above the ground, in world
+    /// units, in the same order as `prims`.
+    ///
+    /// The ground is a plane, so this is the only honest way to ask whether a
+    /// foot is touching it: on the screen the near feet are lower than the far
+    /// ones. It lives beside the primitives rather than inside them, because
+    /// the primitive buffer is copied straight into the shader and the two
+    /// layouts have to match exactly.
+    var groundHeights: [Float] = []
     var u = Uniforms()
     var head = V2(), earTop = V2(), paw = V2()
     var bones: [[V2]] = []
@@ -85,7 +89,8 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
         let g = k + 2.5
         let x0 = min(pa.x, pb.x) - max(ra, rb) - g, x1 = max(pa.x, pb.x) + max(ra, rb) + g
         let y0 = min(pa.y, pb.y) - max(ra, rb) - g, y1 = max(pa.y, pb.y) + max(ra, rb) + g
-        out.prims.append(Prim(a: SIMD4(pa, ra), b: SIMD4(pb, rb), sh: SIMD4(ga.x, ga.y, gb.x, gb.y), up: SIMD4(u, k), info: SIMD4(part.rawValue, t0, t1, side), bb: SIMD4(x0, y0, x1, y1), ground: min(wa.z, wb.z)))
+        out.prims.append(Prim(a: SIMD4(pa, ra), b: SIMD4(pb, rb), sh: SIMD4(ga.x, ga.y, gb.x, gb.y), up: SIMD4(u, k), info: SIMD4(part.rawValue, t0, t1, side), bb: SIMD4(x0, y0, x1, y1)))
+        out.groundHeights.append(min(wa.z, wb.z))
     }
 
     // Torso

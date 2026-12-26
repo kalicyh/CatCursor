@@ -120,6 +120,16 @@ enum Still {
         print("wrote \(path)")
     }
 
+    /// The gallery thumbnail of one character, rendered exactly as the studio
+    /// shows it (--thumb id out.png). Used to check the framing.
+    static func thumb(_ id: String, _ path: String) {
+        guard let s = Style.builtins.first(where: { $0.id == id }) else { print("no such character: \(id)"); return }
+        let crop = s.animal == .picture ? CGRect(x: 52, y: 40, width: 136, height: 136) : CGRect(x: 52, y: 38, width: 142, height: 142)
+        guard let i = image(s, heading: -2.2, scale: 1.4, crop: crop) else { print("render failed"); return }
+        png(i, path)
+        print("wrote \(path)")
+    }
+
     /// Debug contact sheet of every built-in character, four views each (--chars out.png).
     static func chars(_ path: String) {
         let list = Style.builtins.filter { $0.animal != .picture }

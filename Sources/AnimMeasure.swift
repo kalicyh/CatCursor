@@ -113,7 +113,7 @@ enum AnimMeasure {
                              time: a.time, speed: a.speed, gait: a.gait, phase: a.phase)
             for (idx, pr) in f.prims.enumerated() where pr.info.x == Part.paw.rawValue || pr.info.x == Part.hoof.rawValue {
                 footX[idx, default: []].append(pr.b.x + bodyX)
-                footZ[idx, default: []].append(pr.ground)
+                footZ[idx, default: []].append(f.groundHeights[idx])
             }
             frames += 1
             headX.append(bodyX + a.pose.head.x)
