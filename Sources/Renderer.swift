@@ -217,6 +217,13 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
                 col = mix(col, u.fur.rgb, smoothstep(.35, .0, ray) * 0.35);
             }
         }
+        if (u.p3.z == 68) {                                         // swallow: a rusty throat and brow
+            // The throat patch sits under the bill, and the brow runs from the
+            // bill back over the eye.
+            float throat = smoothstep(.18, -.05, uu) * smoothstep(.55, .25, abs(l)) * smoothstep(.2, .5, f);
+            float brow = smoothstep(.06, -.02, uu + .34) * smoothstep(.62, .3, abs(l - .1)) * smoothstep(-.1, .3, f);
+            col = mix(col, u.acc.rgb, max(throat * .9, brow * .7));
+        }
         if (u.p3.z == 19) {                                         // emperor penguin: crisp snow belly + golden neck patches
             if (part == 0 || part == 1) {
                 float belly = smoothstep(-.05, -.28, dorsal);

@@ -53,6 +53,7 @@ enum Catalog {
         ("toucan", "巨嘴鸟", "Toucan", .birds),
         ("ostrich", "鸵鸟", "Ostrich", .birds),
         ("kiwi", "几维鸟", "Kiwi", .birds),
+        ("swallow", "家燕", "Swallow", .birds),
         // Marine life
         ("koi", "锦鲤", "Koi", .ocean),
         ("piranha", "食人鱼", "Piranha", .ocean),
@@ -84,7 +85,7 @@ enum Catalog {
         "guineapig": "WHEEK!", "jerboa": "TRILL!", "mole": "SQUEAK!", "rabbit": "THUMP!",
         "duck": "QUACK!", "swan": "HISS!", "peacock": "SCREECH!", "parrot": "SQUAWK!",
         "flamingo": "HONK!", "pigeon": "COO!", "crow": "CAW!", "eagle": "SCREECH!", "toucan": "CLATTER!",
-        "ostrich": "BOOM!", "kiwi": "SHRIEK!", "macaw": "SCREECH!", "whale": "SONG!", "koi": "PLOP!",
+        "ostrich": "BOOM!", "kiwi": "SHRIEK!", "swallow": "CHEEP!", "macaw": "SCREECH!", "whale": "SONG!", "koi": "PLOP!",
         "piranha": "CHOMP!", "seahorse": "SNICK!", "anglerfish": "LURE!", "octopus": "BLUB!",
         "jellyfish": "PULSE!", "spider": "TICK!", "scorpion": "CHITTER!", "butterfly": "FLUTTER!",
         "ant": "SCRATCH!", "lobster": "CLICK!"

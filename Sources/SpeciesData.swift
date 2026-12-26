@@ -176,6 +176,11 @@ enum SpeciesData {
                                    legs: .plantigrade, gait: .scamper, neck: 0.9, legLen: 0.75,
                                    bodyLen: 1.1, girth: 1.15, headSize: 0.9, tail: .puff, tailLen: 0.25,
                                    pattern: .solid, group: .birds))
+        add("swallow", SpeciesProfile(aspect: .bird, head: .round, ears: .none, muzzle: .beak,
+                                      legs: .plantigrade, gait: .flutter, extras: [.forkedTail, .pointedWings],
+                                      neck: 0.85, legLen: 0.7, bodyLen: 0.95, girth: 0.95,
+                                      headSize: 0.92, tail: .classic, tailLen: 1.35,
+                                      pattern: .tuxedo, group: .birds))
 
         // MARK: Marine life
         add("koi", SpeciesProfile(aspect: .fish, head: .round, ears: .none, muzzle: .soft,

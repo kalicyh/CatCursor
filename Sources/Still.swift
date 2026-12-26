@@ -120,6 +120,21 @@ enum Still {
         print("wrote \(path)")
     }
 
+    /// A character seen from four angles, so the shape can be checked from
+    /// every side (--views id out.png).
+    static func views(_ id: String, _ path: String) {
+        guard let s = Style.builtins.first(where: { $0.id == id }) else { print("no such character: \(id)"); return }
+        let cw = 240, ch = 220, cols = 4
+        guard let c = CGContext(data: nil, width: cw * cols, height: ch, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+        c.setFillColor(NSColor(hex: "E8E8E8").cgColor); c.fill(CGRect(x: 0, y: 0, width: cw * cols, height: ch))
+        let views: [(Act, Float, Float)] = [(.idle, 0.3, -2.3), (.sit, 0.5, -1.2), (.walk, 0.2, 3.0), (.idle, 0.3, -0.2)]
+        for (k, v) in views.enumerated() {
+            if let i = image(s, act: v.0, t: v.1, heading: v.2, scale: 1) { c.draw(i, in: CGRect(x: k * cw, y: 0, width: cw, height: ch)) }
+        }
+        if let i = c.makeImage() { png(i, path) }
+        print("wrote \(path)")
+    }
+
     /// The gallery thumbnail of one character, rendered exactly as the studio
     /// shows it (--thumb id out.png). Used to check the framing.
     static func thumb(_ id: String, _ path: String) {

@@ -11,7 +11,7 @@ enum Animal: String, Codable, CaseIterable, Identifiable {
     case deer, elephant, hippo, rhino, lion, tiger, leopard, wolf, raccoon, kangaroo, koala, sloth
     case crocodile, lizard, snake, armadillo
     case mouse, hamster, jerboa, mole, rabbit
-    case duck, swan, peacock, parrot, flamingo, crow, eagle, toucan, ostrich, kiwi
+    case duck, swan, peacock, parrot, flamingo, crow, eagle, toucan, ostrich, kiwi, swallow
     case koi, piranha, seahorse, anglerfish
     case octopus, jellyfish, spider, scorpion, butterfly, ant, lobster
     var id: String { rawValue }
@@ -378,6 +378,7 @@ struct Style: Codable, Identifiable, Equatable {
         Style(id: "toucan", name: "Toucan", animal: .toucan, pattern: .solid, fur: "2A2A30", fur2: "E8942A", eye: "2A1C10", pupil: "120C06", pupilSize: 0.8, eyeSize: 1.0, outline: "F0F0F4", inner: "E85A2A", nose: false, accent: "E8942A", accessoryColor: "E8942A", chub: 1.04, head: 1.02, ears: 0.6, tail: 1.0, fluff: 1.0, word: "CLATTER!"),
         Style(id: "ostrich", name: "Ostrich", animal: .ostrich, pattern: .solid, fur: "E0D8CC", fur2: "2A2420", eye: "2A1C10", pupil: "120C06", pupilSize: 0.8, eyeSize: 1.0, outline: "FFF8F0", inner: "E8944A", nose: false, accent: "E8944A", accessoryColor: "E8944A", chub: 1.14, head: 0.9, ears: 0.55, tail: 0.95, fluff: 1.0, word: "BOOM!"),
         Style(id: "kiwi", name: "Kiwi", animal: .kiwi, pattern: .solid, fur: "8A7460", fur2: "5A4A3A", eye: "1A1414", pupil: "0A0808", pupilSize: 0.84, eyeSize: 1.02, outline: "F4EDE2", inner: "D0B8A8", nose: false, accent: "3E3428", accessoryColor: "3E3428", chub: 1.14, head: 0.9, ears: 0.5, tail: 0.6, fluff: 1.0, word: "SHRIEK!"),
+        Style(id: "swallow", name: "Swallow", animal: .swallow, pattern: .tuxedo, fur: "1E2A3A", fur2: "F0EAE0", eye: "2A1C10", pupil: "0A0808", pupilSize: 0.86, eyeSize: 0.96, outline: "F4F0EA", inner: "8A5A32", nose: false, accent: "A8632E", accessoryColor: "A8632E", chub: 0.94, head: 0.92, ears: 0.5, tail: 1.25, fluff: 1.0, word: "CHEEP!"),
         Style(id: "koi", name: "Koi", animal: .koi, pattern: .spots, fur: "F5EFE2", fur2: "D8482E", eye: "1A1414", pupil: "0A0808", pupilSize: 0.8, eyeSize: 1.08, outline: "FFFFFF", inner: "E8583A", nose: false, accent: "D8482E", accessoryColor: "D8482E", chub: 1.18, head: 1.0, ears: 0.55, tail: 1.35, fluff: 1.0, word: "PLOP!"),
         Style(id: "piranha", name: "Piranha", animal: .piranha, pattern: .belly, fur: "8A94A0", fur2: "C04838", eye: "1A1414", pupil: "0A0808", pupilSize: 0.78, eyeSize: 1.08, outline: "F0F4F8", inner: "C04838", nose: false, accent: "A03028", accessoryColor: "A03028", chub: 1.18, head: 1.06, ears: 0.55, tail: 1.05, fluff: 1.0, word: "CHOMP!"),
         Style(id: "seahorse", name: "Seahorse", animal: .seahorse, pattern: .solid, fur: "E8A84A", fur2: "C08A2E", eye: "1A1414", pupil: "0A0808", pupilSize: 0.8, eyeSize: 1.06, outline: "FFF4DC", inner: "E8C060", nose: false, accent: "B07A2A", accessoryColor: "B07A2A", chub: 0.94, head: 0.9, ears: 0.5, tail: 1.25, fluff: 1.0, word: "SNICK!"),

@@ -101,6 +101,8 @@ enum Extra: String {
     case lure       // a dangling fishing lure
     case webbed     // webbed feet
     case pouches    /// a fur pouch under the chin, like a kangaroo
+    case forkedTail /// a deeply forked tail, like a swallow's
+    case pointedWings // long, narrow, sharply pointed wings
 }
 
 /// The menu and gallery grouping a species belongs to.

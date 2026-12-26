@@ -337,7 +337,7 @@ enum AnimMeasure {
         } else {
             let names = mode.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
             print("character      action  speed   gait  cycle  slip   air%  stride   jerk")
-            for s in builtins where names.contains(s.shortName) || names.contains(s.id) {
+            for s in builtins where names.contains(s.shortName) || names.contains(s.id) || names.contains(s.animal.rawValue) {
                 for (act, speed) in [(Act.walk, Float(100)), (.run, Float(260)), (.walk, Float(950)), (.idle, Float(0))] {
                     let m = measure(s, act, speed)
                     print(String(format: "%-14@ %-7@ %5.0f %5.2f %6.2f %6.2f %6.1f %8.1f %8.0f",
