@@ -105,7 +105,7 @@ sealed class Sandbox : IDisposable
             if (inPlace)
             {
                 cue = trigger; trigger = null; manual -= dt;
-                a.gait = a.act == Act.run ? 2.6f : 1.5f; a.step((float)dt);
+                a.speed = 0; a.gait = a.act == Act.run ? 2.6f : 1.5f; a.step((float)dt);
             }
             else
             {

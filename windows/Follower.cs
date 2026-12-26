@@ -99,7 +99,7 @@ sealed class Follower
         if (!locked || dist > 260)
         {
             double f = 1 - Math.Exp(-(m.left ? 22.0 : 12.0) * dt);
-            pos.x += ex * f; pos.y += ey * f; speed = err * f / dt;
+            speed = Move(ex, ey, err, f, dt, k);
         }
         double unit = speed / k;        // rig units per second
         double push = (unit - velocity) * (1 - Math.Exp(-9 * dt)); velocity += push;
@@ -141,7 +141,15 @@ sealed class Follower
 
         anim.gait = anim.act == Act.run ? (float)Math.Min(3.4, Math.Max(2, unit / 120)) : (float)Math.Min(2.6, Math.Max(1.1, unit / 55));
         if (m.scroll != 0) anim.rollSpeed = clamp((float)Math.Abs(m.scroll) * 1.1f + 4, 4, 16) * (m.scroll > 0 ? -1 : 1);
+        anim.speed = (float)unit;
         anim.step((float)dt);
+    }
+    public const double MaxTravelSpeed = 950;
+    double Move(double dx, double dy, double distance, double gain, double dt, double scale)
+    {
+        double step = Math.Min(distance * gain, MaxTravelSpeed * scale * dt);
+        if (distance > 0.001) { pos.x += dx / distance * step; pos.y += dy / distance * step; }
+        return step / dt;
     }
     void Perch(double dt, P2 pointer, WindowLedge ledge, double k)
     {
@@ -157,8 +165,7 @@ sealed class Follower
             wanted = patrolDir > 0 ? 0 : PI;
         } else wanted = cos(wanted) <= 0 ? -2.35f : -0.8f;
         double dx = patrolX - pos.x, dy = ledge.y - pos.y, err = hypot(dx, dy), gain = 1 - Math.Exp(-8.5 * dt);
-        pos.x += dx * gain; pos.y += dy * gain;
-        double unit = err * gain / dt / Math.Max(0.1, k);
+        double unit = Move(dx, dy, err, gain, dt, k) / Math.Max(0.1, k);
         gap = hypot(pointer.x - pos.x, pointer.y - pos.y);
         float turn = wrapAngle(wanted - anim.heading), limit = (float)dt * 12;
         anim.heading = wrapAngle(anim.heading + clamp(turn * (float)(1 - Math.Exp(-12 * dt)), -limit, limit));
@@ -166,6 +173,7 @@ sealed class Follower
         if (unit > 18 || err > 6 * k) {
             anim.play(Act.walk); anim.gait = clamp((float)unit / 55, 1, 2);
         } else anim.play(idle > 40 && allowSleep ? Act.sleep : Act.lieDown);
+        anim.speed = (float)unit;
         anim.step((float)dt);
     }
     public void jump(P2 p) { perched = false; pos = p; last = p; trail = null; }

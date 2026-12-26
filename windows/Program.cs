@@ -137,17 +137,6 @@ sealed class Tray : NativeWindow, IDisposable
         var s = model.Current; if (drawn == s.Key) return; drawn = s.Key;
         using (var b = Still.Head(s, Math.Max(16, SystemInformation.SmallIconSize.Width))) { var h = b.GetHicon(); icon.Icon = Icon.FromHandle(h); if (handle != IntPtr.Zero) Native.DestroyIcon(handle); handle = h; }
     }
-    static int Group(Style s)
-    {
-        var a = s.animal;
-        if (!s.IsBuiltin) return 7;
-        if (s.hero != Power.none) return 1;
-        if (a.isPanda()) return 2;
-        if (a.isDino()) return 3;
-        if (a.isOceanOrPolar()) return 4;
-        if (a.isBird()) return 5;
-        return a >= Animal.crab ? 6 : 0;
-    }
     readonly List<Bitmap> thumbnails = new List<Bitmap>();
     void ClearMenu()
     {
@@ -167,10 +156,10 @@ sealed class Tray : NativeWindow, IDisposable
         Add(c.enabled ? "暂停桌面宠物" : "恢复桌面宠物", () => model.Toggle(!c.enabled), false, "Ctrl+Alt+Shift+C");
         l.Add(new ToolStripSeparator());
         var styles = new ToolStripMenuItem($"切换角色（{Style.Builtins.Length} 预设 + 自定义）");
-        var groups = new[] { "猫咪与萌宠", "超级英雄", "熊猫", "恐龙", "海洋与极地", "鸟类", "新伙伴", "自定义" };
-        foreach (var group in model.All.GroupBy(Group).OrderBy(g => g.Key))
+        var groups = Catalogue.GroupLabels;
+        foreach (var group in model.All.GroupBy(s => s.Group).OrderBy(g => g.Key))
         {
-            var menu = new ToolStripMenuItem(groups[group.Key]);
+            var menu = new ToolStripMenuItem(groups[(int)group.Key]);
             ((ToolStripDropDownMenu)menu.DropDown).ImageScalingSize = new Size(28, 28);
             foreach (var s in group)
             {

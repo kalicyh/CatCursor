@@ -30,7 +30,7 @@ sealed class RigFrame
 }
 
 /// Canvas: 240 x 220 units, ground point of the cat at (120, 58), y up.
-sealed class Rig
+sealed partial class Rig
 {
     public const float CanvasW = 240, CanvasH = 220, OriginX = 120, OriginY = 58;
     const float camS = 0.42f, camC = 0.9075f;       // camera looks down about 25 degrees
@@ -40,7 +40,13 @@ sealed class Rig
     static V3 Unit(V3 v) => v.Unit;
     readonly RigFrame frame = new RigFrame();
     readonly Pose pose; readonly float ch, sh, cx, sx, cy, sy; readonly bool rolling;
-    V3 F, L, U; float hs;
+    V3 F, L, U, axis, dorsal, neckEnd;
+    float hs, hr, cr, stride, phase;
+    readonly List<(V3 p, float r, float t)> tailPts = new List<(V3 p, float r, float t)>();
+    List<V2> tailBones;
+
+    // Legs built directly from the torso counter its travel while planted.
+    float StepBack(float offset) => stride * frac(phase + offset);
 
     Rig(Pose p, float heading)
     {
@@ -75,7 +81,8 @@ sealed class Rig
     }
 
     public static RigFrame Build(Pose pose, Style s, float heading, EyeMode eyes, float spinner,
-        float time, float shadow = 1, bool bones = false, float wind = 0, bool portrait = false)
+        float time, float shadow = 1, bool bones = false, float wind = 0, bool portrait = false,
+        float speed = 0, float gait = 1.3f, float phase = 0)
     {
         if (s.animal == Animal.corgi) {
             pose.hip.z = max(14, pose.hip.z - 8.5f);
@@ -83,23 +90,36 @@ sealed class Rig
             pose.head.z = max(24, pose.head.z - 7.5f);
             pose.hip.x -= 3.5f; pose.chest.x += 2.5f; pose.head.x += 2;
         }
-        return new Rig(pose, heading).Run(s, eyes, spinner, time, shadow, bones, wind, portrait);
+        return new Rig(pose, heading).Run(s, eyes, spinner, time, shadow, bones, wind, portrait, speed, gait, phase);
     }
 
-    RigFrame Run(Style s, EyeMode eyes, float spinner, float time, float shadow, bool bones, float wind, bool portrait)
+    RigFrame Run(Style s, EyeMode eyes, float spinner, float time, float shadow, bool bones, float wind, bool portrait,
+        float speed, float gait, float phase)
     {
         // Torso
-        var axis = Unit(pose.chest - pose.hip);
-        var dorsal = Unit(new V3(-axis.z, 0, axis.x) + new V3(0, 0, 0.001f));
-        var hr = pose.hipR * s.chub; var cr = pose.chestR * s.chub;
-        Add(pose.hip, hr, pose.chest, cr, Part.body, k: 0, up: dorsal);
+        axis = Unit(pose.chest - pose.hip);
+        dorsal = Unit(new V3(-axis.z, 0, axis.x) + new V3(0, 0, 0.001f));
+        hr = pose.hipR * s.chub; cr = pose.chestR * s.chub;
+        stride = speed > 0 ? speed / max(0.2f, gait) : 0;
+        this.phase = phase;
 
         // Head frame
         var cyaw = cos(pose.headYaw); var syaw = sin(pose.headYaw); var cp = cos(pose.headPitch); var sp = sin(pose.headPitch); var cr2 = cos(pose.headRoll); var sr = sin(pose.headRoll);
         F = new V3(cyaw * cp, syaw * cp, sp); var L0 = new V3(-syaw, cyaw, 0); var U0 = V3.Cross(F, L0);
         L = L0 * cr2 + U0 * sr; U = U0 * cr2 - L0 * sr;
-        hs = s.head * 1.1f;
-        var neckEnd = V3.Mix(pose.chest, pose.head, 0.6f);
+        var profile = s.animal.Profile();
+        hs = s.head * (profile?.headSize ?? 1) * 1.1f;
+        neckEnd = V3.Mix(pose.chest, pose.head, 0.6f);
+        if (bones) tailBones = new List<V2>();
+        float radius = profile == null
+            ? BespokeBody(s, portrait, bones, time)
+            : ProfileBody(s, profile, portrait, bones);
+        return Finish(s, eyes, spinner, time, shadow, bones, wind, portrait, radius);
+    }
+
+    float BespokeBody(Style s, bool portrait, bool bones, float time)
+    {
+        Add(pose.hip, hr, pose.chest, cr, Part.body, k: 0, up: dorsal);
         if (s.animal.isBird()) {
             // Birds: a rooster has a shortTail, feathered neck; a goose has a long, slim S-curved neck
             // that rises from the chest, bows back, then curves forward into the small head.
@@ -385,7 +405,8 @@ sealed class Rig
                 var k = (float)(i % 2);
                 var root = pose.hip + new V3(4 - k * 5, side * (hr * 0.62f), 0 + k * 3);
                 var knee = root + new V3(-4 - k * 3, side * (11 + k * 4), -3);
-                var foot = root + new V3(-9 - k * 4, side * (22 + k * 6), 1);
+                var back = StepBack(k * 0.5f + (side > 0 ? 0 : 0.25f));
+                var foot = root + new V3(-9 - k * 4, side * (22 + k * 6) - back, 1);
                 Add(root, 3.6f, knee, 2.4f, Part.foreleg, k: 2, t1: 0.5f);
                 Add(knee, 2.4f, foot, 1.3f, Part.forelow, k: 1.5f, t0: 0.5f);
                 if (bones) { frame.bones.Add(new V2[] { Flat(root), Flat(knee), Flat(foot) }); }
@@ -611,9 +632,8 @@ sealed class Rig
         }
         // Tail
         var tp = pose.hip + pose.tailBase; var el = pose.tailUp; var sd = pose.tailSide;
-        var tailBones = bones ? new List<V2> { Flat(pose.hip), Flat(tp) } : null;
+        if (bones) { tailBones.Add(Flat(pose.hip)); tailBones.Add(Flat(tp)); }
         var tailKind = s.resolvedTail;
-        var tailPts = new List<(V3 p, float r, float t)>();
         var shortTail = tailKind == TailKind.puff;
         if (shortTail) {
             var n = pose.hip + new V3(-hr * 0.95f, 0, 4);
@@ -814,7 +834,12 @@ sealed class Rig
 
         // Select by attachment, since beaks and feet, for example, share the same material.
         if (portrait) frame.prims = frame.prims.GetRange(headStart, headEnd - headStart);
+        return R;
+    }
 
+    RigFrame Finish(Style s, EyeMode eyes, float spinner, float time, float shadow, bool bones, float wind, bool portrait, float R)
+    {
+        var tailKind = s.resolvedTail;
         // Crests:锯齿背刺, stegosaur plates, triceratops frill and horns.
         var crest = s.resolvedCrest;
         if (crest != Crest.none && (!portrait || crest == Crest.frill)) {
@@ -987,7 +1012,7 @@ sealed class Rig
         var lead = clamp01((pose.fr.x - pose.fl.x) / 12 + 0.5f);
         frame.paw = Flat(V3.Mix(pose.fl, pose.fr, lead) + new V3(5, 0, -4));
         if (bones) {
-            frame.bones.Add(tailBones.ToArray());
+            if (tailBones.Count > 0) frame.bones.Add(tailBones.ToArray());
             frame.bones.Add(new V2[] { Flat(pose.hip), Flat(V3.Mix(pose.hip, pose.chest, 0.5f)), Flat(pose.chest), Flat(neckEnd), Flat(pose.head) });
             frame.bones.Add(new V2[] { Flat(pose.head), Flat(H(-2, 9, 14)), Flat(H(-4, 13, 36)) }); frame.bones.Add(new V2[] { Flat(pose.head), Flat(H(-2, -9, 14)), Flat(H(-4, -13, 36)) });
         }

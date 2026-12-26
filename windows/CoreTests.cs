@@ -13,9 +13,30 @@ static partial class SelfTest
             Renderer.CheckD3D12Layout();
             Check("64-bit graphics layouts", true);
         }
-        Check("catalog", Style.Builtins.Length == 42 && Style.Builtins.Select(s => s.id).Distinct().Count() == 42 &&
-            Acts.Featured.Distinct().Count() == 20 && Acts.QuickBar.Distinct().Count() == 12 && Sounds.Names.Length == 34);
+        Check("catalog", Style.Builtins.Length == 92 && Style.Builtins.Select(s => s.id).Distinct().Count() == 92 &&
+            Acts.Featured.Distinct().Count() == 20 && Acts.QuickBar.Distinct().Count() == 12 && Sounds.Names.Length == 84);
         Check("built-ins round trip", Style.Builtins.All(s => Style.FromJson(s.ToJson()).Key == s.Key));
+        var profiles = Style.Builtins.Where(x => x.animal.Profile() != null).ToList();
+        Check("catalogue profiles and voices", profiles.Count == 50 && profiles.Select(x => x.animal).Distinct().Count() == 50 &&
+            profiles.All(x => x.animal >= Animal.cow && x.word == Style.Word(x.animal) && Sounds.Names.Contains("voice-" + x.animal)));
+        var cow = profiles.Single(x => x.animal == Animal.cow);
+        Check("gallery groups and bilingual search", cow.Matches("奶牛", AnimalGroup.farm) && cow.Matches("CoW", null) &&
+            !cow.Matches("", AnimalGroup.heroes) && Style.Builtins.Count(x => x.Matches("", AnimalGroup.heroes)) == 6);
+        var edited = new Style(); edited.ChangeAnimal(Animal.cow);
+        Check("catalogue species defaults", edited.Matches("奶牛", AnimalGroup.custom) && edited.word == cow.word &&
+            edited.pattern == cow.pattern && edited.nose == cow.nose);
+        edited.pattern = Pattern.hood; edited.word = "OK"; edited.ChangeAnimal(Animal.panda);
+        Check("hero pattern and custom voice text survive species change", edited.pattern == Pattern.hood && edited.word == "OK");
+        var runner = new Follower(); runner.jump(new P2(0, 0));
+        runner.step(1.0 / 60, At(3000, 1000));
+        Check("follower speed cap and gait", Math.Abs(M.hypot(runner.pos.x, runner.pos.y) * 60 - Follower.MaxTravelSpeed) < 0.01 &&
+            runner.anim.speed == Follower.MaxTravelSpeed && runner.anim.gait == 12);
+        var walker = new Animator { animal = Animal.cat, speed = 75, gait = 1.1f };
+        walker.play(Act.walk);
+        for (int i = 0; i < 5; i++) walker.step(1f / 60);
+        float paw = walker.pose.fl.x;
+        walker.step(1f / 60);
+        Check("planted paw cancels body travel", Math.Abs(walker.pose.fl.x - paw + walker.speed / 60) < 0.1f);
         TestRigs();
         var f = new Follower(); f.jump(new P2(300, 200));
         var m = new MouseSample { p = f.pos, ledge = new WindowLedge(250, 350, 200) };
@@ -78,6 +99,10 @@ static partial class SelfTest
                 }
             }
         }
+        var crab = new Style { animal = Animal.crab };
+        var rest = Rig.Build(Pose.Rest, crab, 0, EyeMode.open, -1, 0, bones: true);
+        var step = Rig.Build(Pose.Rest, crab, 0, EyeMode.open, -1, 0, bones: true, speed: 80, gait: 2, phase: 0.25f);
+        Check("crab foot counters sideways travel", Math.Abs(rest.bones[0][2].y - step.bones[0][2].y - Rig.ProjectGround(0, 10).y) < 0.001f);
         Check("finite geometry within shader capacity", true, $"{count} combinations, peak {max}");
     }
 

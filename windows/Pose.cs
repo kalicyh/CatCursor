@@ -47,7 +47,7 @@ struct Pose
     static V3 All(float x) => new V3(x, x, x);
     /// How fast each joint follows its target, and how much it swings past (1 = not at all). Loose parts swing most.
     static readonly Pose Speed = new Pose {
-        hip = All(1), chest = All(1), head = All(0.82f), fl = All(1.5f), fr = All(1.5f), hl = All(1.5f), hr = All(1.5f), tailBase = All(1),
+        hip = All(1), chest = All(1), head = All(0.82f), fl = All(6), fr = All(6), hl = All(6), hr = All(6), tailBase = All(1),
         headYaw = 0.8f, headPitch = 0.8f, headRoll = 0.7f, earBack = 0.95f, tailUp = 0.55f, tailCurl = 0.42f, tailSide = 0.5f, tailSideCurl = 0.4f,
         rollX = 0.8f, rollY = 0.8f, lift = 1, hipR = 1, chestR = 1, eyeOpen = 2, mouth = 1.4f, tuck = 1.2f, squash = 0.9f, tailWave = 0.6f };
     static readonly Pose Calm = new Pose {
@@ -81,6 +81,9 @@ sealed class Animator
     Pose motion;                    // how fast every joint is moving
     public float turnRate, push;    // set by the follower: turning speed, and speeding up (+) or braking (-)
     public float heading = -2.3f;   // ground angle; 0 = right, -pi/2 = towards the viewer
+    public float speed;
+    float cycles, drift;
+    const float stanceShare = 0.55f;
     public float phase;             // walk cycle
     public float gait = 1.3f;       // cycles per second, set by the follower
     public bool held;               // button still down: keep the paw on the ground
@@ -118,7 +121,7 @@ sealed class Animator
         act = a; t = 0;
         if (a == Act.roll) rollAngle = 0;
     }
-    public void seek(float x) { t = x; time = x; phase = frac(x * gait); wind = capeLift; rollAngle = x * rollSpeed; pose = target(); motion = default; }
+    public void seek(float x) { t = x; time = x; cycles = x * gait; phase = frac(cycles); wind = capeLift; rollAngle = x * rollSpeed; pose = target(); motion = default; }
 
     public void step(float dt)
     {
@@ -127,7 +130,13 @@ sealed class Animator
         // While the button is held, freeze the tap at the moment of contact.
         if (held && (act == Act.leftPaw || act == Act.rightPaw || act == Act.bothPaws) && t > 0.16f) t = 0.16f; else t += dt;
         if (act.Duration() is float d && t > d) t = d;
-        phase = frac(phase + gait * dt);
+        if (speed > 0 && (act == Act.walk || act == Act.run || act == Act.drag)) {
+            bool running = act == Act.run;
+            gait = clamp(max(gait, speed / (running ? 72 : 40)), running ? 2 : 1.1f, running ? 12 : 9);
+        }
+        drift = speed > 0 ? speed / max(0.2f, gait) : 0;
+        cycles += gait * dt;
+        phase = frac(cycles);
         if (act == Act.roll) rollAngle += rollSpeed * dt;
         if (time > blinkAt + 0.16f) blinkAt = time + (float)random(1.8, 4.5);
         if (time > twitchAt + 0.25f) twitchAt = time + (float)random(2.5, 6);
@@ -167,12 +176,46 @@ sealed class Animator
     public float spin => act == Act.purr ? smooth(t / 2) * 2 * PI : act == Act.fall ? smooth(t / 0.8f) * 4 * PI : act == Act.shakeHard && t < 0.65f ? sin(t * 28) * 0.45f : 0;
     float viewSide => cos(heading) <= 0 ? 1 : -1;
 
-    V3 foot(float p, float amp, float lift) {
-        p = frac(p);
-        if (p < 0.55f) { return new V3(amp * (1 - 2 * p / 0.55f), 0, 0); }
-        float q = (p - 0.55f) / 0.45f;
-        return new V3(amp * (-1 + 2 * smooth(q)), 0, lift * sin(PI * q));
+    static V3 legStep(float offset, float stride, float stance, float lift) {
+        if (stride <= 0) return default;
+        float u = frac(offset);
+        if (u < stance) return new V3(-stride * u, 0, 0);
+        float q = (u - stance) / max(0.05f, 1 - stance);
+        return new V3(-stride * stance * (1 - smooth(q)), 0, lift * sin(PI * q));
     }
+
+    float stanceOf(float reach) {
+        float stride = speed / max(0.2f, gait);
+        return stride > 0 ? min(stride * stanceShare, reach) / stride : stanceShare;
+    }
+
+    V3 foot(float p0, float lift, float reach, float cycles = 1) {
+        float p = frac(p0);
+        float footStride = speed / max(0.2f, gait) / max(0.05f, cycles);
+        float travel = speed > 0 ? min(footStride * stanceShare, max(reach, footStride)) : reach;
+        float stance = footStride > 0 ? travel / footStride : stanceShare;
+        if (p < stance) return new V3(travel * (0.5f - p / max(0.02f, stance)), 0, 0);
+        float q = (p - stance) / max(0.05f, 1 - stance);
+        return new V3(-travel * 0.5f + travel * smooth(q), 0, lift * sin(PI * q));
+    }
+
+    static readonly float[] PawOffsets = { 0, 0.5f, 0.58f, 0.08f };
+    float flightLift(float stance, float maxLift) {
+        if (stance >= 0.99f) return 0;
+        float lastPlant = 0, nextPlant = 1;
+        foreach (float offset in PawOffsets) {
+            float c = frac(phase + offset);
+            if (c < stance) return 0;
+            lastPlant = max(lastPlant, stance - c);
+            nextPlant = min(nextPlant, 1 - c);
+        }
+        float gap = nextPlant - lastPlant;
+        if (gap <= 0.0001f) return 0;
+        float u = -lastPlant / gap;
+        return u > 0 && u < 1 ? maxLift * sin(PI * u) : 0;
+    }
+
+    float groundDrift() => drift;
 
     Pose target() {
         if (isFish || isShark || isDolphin) { return fishTarget(); }
@@ -183,6 +226,7 @@ sealed class Animator
         if (isSquirrel) { return squirrelTarget(); }
         if (isGiraffe) { return giraffeTarget(); }
         if (isBird) { return birdTarget(); }
+        if (animal.Profile() is SpeciesProfile catalogProfile) { return catalogTarget(catalogProfile); }
         var p = Pose.Rest;
         var breathe = sin(time * 2.4f);
         switch (act) {
@@ -335,7 +379,7 @@ sealed class Animator
         case Act.purr: {
             p.head.y = sin(time * 40) * 0.5f; p.hip.y = -sin(time * 40) * 0.5f; p.headPitch = 0.22f;
             var f = phase * 1;
-            p.fl += foot(f, 3, 4); p.hr += foot(f, 3, 4); p.fr += foot(f + 0.5f, 3, 4); p.hl += foot(f + 0.5f, 3, 4);
+            p.fl += foot(f, 4, 6); p.hr += foot(f, 4, 6); p.fr += foot(f + 0.5f, 4, 6); p.hl += foot(f + 0.5f, 4, 6);
             break;
         }
         }
@@ -365,8 +409,13 @@ sealed class Animator
     }
 
     void walk(ref Pose p) {
-        float a = 11; var w = phase * 2 * PI;
-        p.fl += foot(phase, a, 8); p.hr += foot(phase + 0.08f, a, 7); p.fr += foot(phase + 0.5f, a, 8); p.hl += foot(phase + 0.58f, a, 7);
+        var w = phase * 2 * PI;
+        // The stride length is how far the body travels in one cycle, so a
+        // planted foot stays exactly where it was put down. A stride longer
+        // than the body can take would read as a scurry, so the animal takes
+        // more steps instead of longer ones.
+        p.fl += foot(phase, 8, 22); p.hr += foot(phase + 0.08f, 7, 22);
+        p.fr += foot(phase + 0.5f, 8, 22); p.hl += foot(phase + 0.58f, 7, 22);
         var bob = sin(w * 2) * 1.6f;
         p.hip.z += bob; p.chest.z -= bob * 0.6f; p.head.z -= bob * 0.5f; p.head.x += sin(w * 2 + 0.6f) * 0.9f;
         p.hip.y = sin(w) * 1.2f; p.chest.y = -sin(w) * 1;
@@ -375,9 +424,19 @@ sealed class Animator
     void run(ref Pose p) {
         var w = phase * 2 * PI; var s = sin(w); var c = cos(w);
         p.hip = new V3(-18 - s * 4, 0, 29 + c * 4); p.chest = new V3(12 + s * 4, 0, 30 - c * 3); p.head = new V3(27 + s * 3, 0, 50 - c * 2.5f);
-        p.lift = max(0, s) * 7;
-        p.fl = new V3(14 + s * 20, 6, 5 + max(0, c) * 9); p.fr = new V3(14 + sin(w - 0.5f) * 20, -6, 5 + max(0, cos(w - 0.5f)) * 9);
-        p.hl = new V3(-17 - s * 19, 6.5f, 5 + max(0, -c) * 7); p.hr = new V3(-17 - sin(w - 0.4f) * 19, -6.5f, 5 + max(0, -cos(w - 0.4f)) * 7);
+        // The body is lifted through the flight phase of the gallop, and the
+        // height comes from the feet themselves, so the body is exactly on the
+        // ground at every landing.
+        var st = stanceOf(46);
+        p.lift = flightLift(st, 7);
+        // A running animal's feet also have to plant where the body arrives.
+        // The stance slides back with the body; the swing lifts and reaches forward.
+        var fl = foot(phase, 9, 46); var fr = foot(phase + 0.5f, 9, 46);
+        var hl = foot(phase + 0.58f, 7, 44); var hr = foot(phase + 0.08f, 7, 44);
+        p.fl = new V3(14 + fl.x, 6, 5 + fl.z);
+        p.fr = new V3(14 + fr.x, -6, 5 + fr.z);
+        p.hl = new V3(-17 + hl.x, 6.5f, 5 + hl.z);
+        p.hr = new V3(-17 + hr.x, -6.5f, 5 + hr.z);
         p.squash = s * 0.05f; p.tailUp = 0.6f + c * 0.2f; p.tailCurl = 0.07f + s * 0.05f; p.tailWave = 0.16f; p.earBack = 0.35f; p.hipR = 13.5f; p.chestR = 12.5f;
     }
     void sit(ref Pose p) {
@@ -587,13 +646,15 @@ sealed class Animator
         case Act.run: {
             var bounce = abs(sin(w));
             var row = sin(w);
+            // The flippers push the body along, so they give back the travel.
+            var back = groundDrift() * frac(phase);
             p.lift = bounce * 4.0f;
             p.chest.z += bounce * 6.5f;
             p.head.z += bounce * 7.5f;
             p.head.x += row * 4.5f;
             p.squash = sin(w * 2) * 0.09f;
-            p.fl = new V3(11 + row * 9, 16, 5 + bounce * 8);
-            p.fr = new V3(11 + row * 9, -16, 5 + bounce * 8);
+            p.fl = new V3(11 + row * 9 - back, 16, 5 + bounce * 8);
+            p.fr = new V3(11 + row * 9 - back, -16, 5 + bounce * 8);
             p.tailSide = sin(w) * 0.32f;
             break;
         }
@@ -769,6 +830,15 @@ sealed class Animator
             p.head.y += ripple * 4.0f;
             p.hip.y += ripple * 2.2f;
             p.squash = ripple * 0.05f;
+            // The legs push sideways, so they step sideways.
+            var fl0 = legStep(phase, groundDrift(), stanceShare, 4);
+            var fr0 = legStep(phase + 0.5f, groundDrift(), stanceShare, 4);
+            var hl0 = legStep(phase + 0.5f, groundDrift(), stanceShare, 4);
+            var hr0 = legStep(phase, groundDrift(), stanceShare, 4);
+            p.fl = new V3(p.fl.x, p.fl.y - fl0.x, p.fl.z + fl0.z);
+            p.fr = new V3(p.fr.x, p.fr.y - fr0.x, p.fr.z + fr0.z);
+            p.hl = new V3(p.hl.x, p.hl.y - hl0.x, p.hl.z + hl0.z);
+            p.hr = new V3(p.hr.x, p.hr.y - hr0.x, p.hr.z + hr0.z);
             break;
         }
         case Act.run: {
@@ -779,6 +849,10 @@ sealed class Animator
             p.chest.y += ripple * 4.0f;
             p.head.y += ripple * 6.0f;
             p.squash = ripple * 0.07f;
+            // The legs push sideways, so they give back the sideways travel.
+            var back = groundDrift() * frac(phase);
+            p.fl = new V3(p.fl.x, p.fl.y - back, p.fl.z); p.fr = new V3(p.fr.x, p.fr.y - back, p.fr.z);
+            p.hl = new V3(p.hl.x, p.hl.y - back, p.hl.z); p.hr = new V3(p.hr.x, p.hr.y - back, p.hr.z);
             break;
         }
         case Act.sit: {
@@ -871,8 +945,15 @@ sealed class Animator
             p.chest.z += hop * 4.0f;
             p.head.z += hop * 5.0f;
             p.squash = -hop * 0.10f;
-            p.hl = new V3(-12 + hop * 5, 11, 3 + hop * 5);
-            p.hr = new V3(-12 + hop * 5, -11, 3 + hop * 5);
+            // The feet are on the ground only at the end of the cycle, while
+            // the body pushes off and flies over them, and while they are
+            // down they stay over the ground.
+            var hl0 = foot(phase + 0.5f, 5, 22); var hr0 = foot(phase + 0.5f, 5, 22);
+            var fl0 = foot(phase + 0.5f, 5, 22); var fr0 = foot(phase + 0.5f, 5, 22);
+            p.hl = new V3(p.hl.x + hl0.x, 11, p.hl.z + hl0.z);
+            p.hr = new V3(p.hr.x + hr0.x, -11, p.hr.z + hr0.z);
+            p.fl = new V3(p.fl.x + fl0.x, 9, p.fl.z + fl0.z);
+            p.fr = new V3(p.fr.x + fr0.x, -9, p.fr.z + fr0.z);
             break;
         }
         case Act.run: {
@@ -883,8 +964,15 @@ sealed class Animator
             p.chest.z += hop * 6.0f;
             p.head.z += hop * 7.0f;
             p.squash = -hop * 0.14f;
-            p.hl = new V3(-12 + hop * 8, 11, 3 + hop * 8);
-            p.hr = new V3(-12 + hop * 8, -11, 3 + hop * 8);
+            // The feet are on the ground only at the end of the cycle, while
+            // the body pushes off and flies over them, and while they are
+            // down they stay over the ground.
+            var hl0 = foot(phase + 0.5f, 8, 26); var hr0 = foot(phase + 0.5f, 8, 26);
+            var fl0 = foot(phase + 0.5f, 5, 26); var fr0 = foot(phase + 0.5f, 5, 26);
+            p.hl = new V3(-12 + hop * 8 + hl0.x, 11, 3 + hl0.z);
+            p.hr = new V3(-12 + hop * 8 + hr0.x, -11, 3 + hr0.z);
+            p.fl = new V3(12 + fl0.x, 9, 3 + fl0.z);
+            p.fr = new V3(12 + fr0.x, -9, 3 + fr0.z);
             break;
         }
         case Act.sit: {
@@ -982,6 +1070,13 @@ sealed class Animator
             p.hip.z += bob * 1.4f;
             p.head.x += sin(w * 2 + 0.5f) * 1.2f;
             p.squash = sin(w * 2) * 0.03f;
+            // The hind feet carry the animal, so they step: they are planted
+            // while the body moves over them, and they lift and reach forward
+            // in the rest of the cycle. The front paws stay tucked at the chest.
+            var hl0 = legStep(phase, groundDrift(), stanceShare, 5);
+            var hr0 = legStep(phase + 0.5f, groundDrift(), stanceShare, 5);
+            p.hl = new V3(p.hl.x + hl0.x, p.hl.y, p.hl.z + hl0.z);
+            p.hr = new V3(p.hr.x + hr0.x, p.hr.y, p.hr.z + hr0.z);
             break;
         }
         case Act.run: {
@@ -989,6 +1084,13 @@ sealed class Animator
             p.lift = bob * 3.0f;
             p.chest.z += bob * 3.4f;
             p.head.z += bob * 4.0f;
+            // The hind feet carry the animal, so they step: they are planted
+            // while the body moves over them, and they lift and reach forward
+            // in the rest of the cycle.
+            var hl0 = legStep(phase, groundDrift(), stanceShare, 6);
+            var hr0 = legStep(phase + 0.5f, groundDrift(), stanceShare, 6);
+            p.hl = new V3(p.hl.x + hl0.x, p.hl.y, p.hl.z + hl0.z);
+            p.hr = new V3(p.hr.x + hr0.x, p.hr.y, p.hr.z + hr0.z);
             p.squash = sin(w * 2) * 0.04f;
             break;
         }
@@ -1078,9 +1180,9 @@ sealed class Animator
         switch (act) {
         case Act.walk: case Act.drag: {
             // A giraffe's long legs stride in a slow, wide, rolling walk.
-            float a = 9; var bob = sin(w * 2) * 1.4f;
-            p.fl += foot(phase, a, 6); p.hr += foot(phase + 0.08f, a, 5);
-            p.fr += foot(phase + 0.5f, a, 6); p.hl += foot(phase + 0.58f, a, 5);
+            var bob = sin(w * 2) * 1.4f;
+            p.fl += foot(phase, 6, 18); p.hr += foot(phase + 0.08f, 5, 18);
+            p.fr += foot(phase + 0.5f, 6, 18); p.hl += foot(phase + 0.58f, 5, 18);
             p.hip.z += bob; p.chest.z -= bob * 0.6f; p.head.z -= bob * 0.4f;
             p.squash = sin(w * 2 + 0.5f) * 0.02f;
             break;
@@ -1088,9 +1190,13 @@ sealed class Animator
         case Act.run: {
             var s = sin(w); var c = cos(w);
             p.hip.z += c * 3.0f; p.chest.z -= c * 2.0f; p.head.z -= c * 1.5f;
-            p.lift = max(0, s) * 4.0f;
-            p.fl = new V3(13 + s * 16, 7, 5 + max(0, c) * 8); p.fr = new V3(13 + sin(w - 0.5f) * 16, -7, 5 + max(0, cos(w - 0.5f)) * 8);
-            p.hl = new V3(-15 - s * 15, 7.5f, 5 + max(0, -c) * 7); p.hr = new V3(-15 - sin(w - 0.4f) * 15, -7.5f, 5 + max(0, -cos(w - 0.4f)) * 7);
+            // The body is lifted through the flight phase, so it is on the
+            // ground at every landing.
+            p.lift = flightLift(stanceOf(40), 4.0f);
+            var fl = foot(phase, 8, 40); var fr = foot(phase + 0.5f, 8, 40);
+            var hl = foot(phase + 0.58f, 6, 38); var hr = foot(phase + 0.08f, 6, 38);
+            p.fl = new V3(13 + fl.x, 7, 5 + fl.z); p.fr = new V3(13 + fr.x, -7, 5 + fr.z);
+            p.hl = new V3(-15 + hl.x, 7.5f, 5 + hl.z); p.hr = new V3(-15 + hr.x, -7.5f, 5 + hr.z);
             p.squash = s * 0.03f;
             break;
         }
@@ -1148,6 +1254,305 @@ sealed class Animator
         var look = wrapAngle(-PI / 2 - heading);
         if (act == Act.idle || act == Act.walk || act == Act.run) {
             p.headYaw = max(-0.22f, min(0.22f, look));
+        }
+        return p;
+    }
+
+    /// The catalogue body plan: one parameterised pose driven by the species' gait.
+    ///
+    /// Every catalogue species shares this skeleton. The gait decides how the
+    /// body moves, and the profile's proportions decide how it is built.
+    Pose catalogTarget(SpeciesProfile catalogProfile) {
+        var p = Pose.Rest;
+        float w = phase * 2 * PI;
+        var breathe = sin(time * 2.3f);
+        // The profile's proportions scale the body: how long it is, how thick it is,
+        // how high the neck rides and how long the legs are.
+        var bodyLen = catalogProfile.bodyLen; var girth = catalogProfile.girth;
+        var legLen = catalogProfile.legLen; var neckLen = catalogProfile.neck;
+
+        // A horizontal swimmer lies flat; a serpent lies even flatter; the rest stand.
+        switch (catalogProfile.aspect) {
+        case Aspect.fish: case Aspect.cetacean: {
+            p.hip = new V3(-18 * bodyLen, 0, 26); p.chest = new V3(10 * bodyLen, 0, 29); p.head = new V3(26 * bodyLen, 0, 30);
+            p.headPitch = 0.04f;
+            p.hipR = 15.5f * girth; p.chestR = 17.5f * girth;
+            p.tailUp = 0.25f; p.tailCurl = 0.05f; p.tailWave = 0.55f;
+            p.fl = new V3(12, 8, 4); p.fr = new V3(12, -8, 4);
+            p.hl = new V3(-14, 8, 4); p.hr = new V3(-14, -8, 4);
+            break;
+        }
+        case Aspect.serpent: {
+            p.hip = new V3(-18 * bodyLen, 0, 14); p.chest = new V3(10 * bodyLen, 0, 15); p.head = new V3(24 * bodyLen, 0, 17);
+            p.headPitch = 0.06f;
+            p.hipR = 12.5f * girth; p.chestR = 13.0f * girth;
+            p.tailUp = 0.12f; p.tailCurl = 0.06f; p.tailWave = 0.7f;
+            p.fl = new V3(10, 9, 3); p.fr = new V3(10, -9, 3);
+            p.hl = new V3(-14, 9, 3); p.hr = new V3(-14, -9, 3);
+            break;
+        }
+        case Aspect.jelly: {
+            p.hip = new V3(-6, 0, 16); p.chest = new V3(4, 0, 30); p.head = new V3(4, 0, 32);
+            p.headPitch = 0.0f;
+            p.hipR = 9 * girth; p.chestR = 10 * girth;
+            p.tailUp = 0; p.tailCurl = 0;
+            p.fl = new V3(4, 6, 12); p.fr = new V3(4, -6, 12);
+            p.hl = new V3(-4, 6, 10); p.hr = new V3(-4, -6, 10);
+            break;
+        }
+        case Aspect.arachnid: case Aspect.insect: {
+            p.hip = new V3(-10 * bodyLen, 0, 17); p.chest = new V3(8 * bodyLen, 0, 18); p.head = new V3(19 * bodyLen, 0, 19);
+            p.headPitch = 0.04f;
+            p.hipR = 11.0f * girth; p.chestR = 11.5f * girth;
+            p.tailUp = 0.1f; p.tailCurl = 0.05f;
+            p.fl = new V3(8, 9, 3); p.fr = new V3(8, -9, 3);
+            p.hl = new V3(-9, 9, 3); p.hr = new V3(-9, -9, 3);
+            break;
+        }
+        default: {
+            // A four-legged animal stands on four legs. Longer legs raise the body,
+            // which is what makes an ostrich tall and a mouse low.
+            var stand = (legLen - 1) * 22;
+            p.hip = new V3(-17 * bodyLen, 0, 30 + stand); p.chest = new V3(11 * bodyLen, 0, 31 + stand);
+            p.head = new V3(23 * bodyLen, 0, 54 + stand + (neckLen - 1) * 20);
+            p.headPitch = 0.24f;
+            p.hipR = 14.5f * girth; p.chestR = 13.5f * girth;
+            p.fl = new V3(13, 7, 5); p.fr = new V3(13, -7, 5);
+            p.hl = new V3(-20, 7.5f, 5); p.hr = new V3(-20, -7.5f, 5);
+            p.tailUp = 0.98f; p.tailCurl = 0.135f; p.tailWave = 0.1f;
+            break;
+        }
+        }
+        var moving = act == Act.walk || act == Act.run || act == Act.drag;
+        if (moving || catalogProfile.gait == Gait.swim || catalogProfile.gait == Gait.pulse) {
+            switch (catalogProfile.gait) {
+            case Gait.walk: {
+                p.fl += foot(phase, 8, 22); p.hr += foot(phase + 0.08f, 7, 22);
+                p.fr += foot(phase + 0.5f, 8, 22); p.hl += foot(phase + 0.58f, 7, 22);
+                var bob = sin(w * 2) * 1.6f;
+                p.hip.z += bob; p.chest.z -= bob * 0.6f; p.head.z -= bob * 0.5f;
+                p.head.x += sin(w * 2 + 0.6f) * 0.9f;
+                p.hip.y = sin(w) * 1.2f; p.chest.y = -sin(w);
+                p.tailUp = 0.95f + sin(w * 2) * 0.07f; p.tailSide = sin(w) * 0.32f;
+                p.tailCurl = 0.15f; p.tailWave = 0.14f; p.squash = sin(w * 2 + 0.5f) * 0.022f;
+                break;
+            }
+            case Gait.scamper: {
+                // Small, fast, jittery: many tiny steps and a quick body tremble.
+                // The feet cycle faster than the body, so each one has to give
+                // back the distance the body covers in one of its own cycles. The
+                // leg has to be long enough for that, or the foot only touches
+                // the ground for a moment and skates.
+                float sc = 2.6f;
+                var reach = max(14, (speed > 0 ? speed / max(0.2f, gait) : 0) / sc * stanceShare);
+                // The feet cycle several times in one body cycle, so they are
+                // measured from the continuous cycle count rather than from the
+                // phase, which wraps at the end of every body cycle.
+                var c = cycles * sc;
+                p.fl += foot(c, 4, reach, sc); p.hr += foot(c + 0.08f, 4, reach, sc);
+                p.fr += foot(c + 0.5f, 4, reach, sc); p.hl += foot(c + 0.58f, 4, reach, sc);
+                p.hip.z += sin(w * 6) * 0.7f; p.chest.z += sin(w * 6 + 1) * 0.7f;
+                p.head.z += sin(w * 6 + 0.5f) * 0.9f;
+                p.tailSide = sin(w * 3) * 0.4f;
+                p.squash = sin(w * 6) * 0.02f;
+                break;
+            }
+            case Gait.waddle: {
+                // A rolling side-to-side sway, the way a duck or a hippo moves.
+                var roll = sin(w);
+                p.hip.y += roll * 3.2f; p.chest.y -= roll * 3.2f; p.head.y += roll * 4.5f;
+                p.hip.z += abs(roll) * 1.6f; p.chest.z += abs(roll) * 1.2f;
+                p.headRoll = roll * 0.10f;
+                // The waddle rolls the body from side to side, and the feet
+                // shuffle sideways with it. The feet also have to give back the
+                // forward travel, or they skate along the ground behind the
+                // animal.
+                var rollBack = groundDrift() * frac(phase);
+                var fl0 = foot(phase, 3, 20); var fr0 = foot(phase + 0.5f, 3, 20);
+                var hl0 = foot(phase + 0.5f, 3, 20); var hr0 = foot(phase, 3, 20);
+                p.fl = new V3(p.fl.x + fl0.x, p.fl.y - rollBack, p.fl.z + fl0.z);
+                p.fr = new V3(p.fr.x + fr0.x, p.fr.y - rollBack, p.fr.z + fr0.z);
+                p.hl = new V3(p.hl.x + hl0.x, p.hl.y - rollBack, p.hl.z + hl0.z);
+                p.hr = new V3(p.hr.x + hr0.x, p.hr.y - rollBack, p.hr.z + hr0.z);
+                p.tailSide = roll * 0.3f;
+                p.squash = roll * 0.03f;
+                break;
+            }
+            case Gait.slither: {
+                // An S-wave runs from the head down the body.
+                var a = sin(w * 2) * 5.5f;
+                p.chest.y += a; p.head.y += a * 1.6f; p.hip.y += a * 0.8f;
+                p.headRoll = sin(w * 2 - 0.8f) * 0.10f;
+                p.head.x += sin(w * 2) * 1.5f;
+                p.tailSide = sin(w * 2 - 1.4f) * 0.5f;
+                p.tailSideCurl = sin(w * 2 - 1.4f) * 0.35f;
+                p.squash = sin(w * 4) * 0.02f;
+                // The legs are short and stay on the ground, so they step: they
+                // are planted while the body moves over them, and they lift and
+                // reach forward in the rest of the cycle.
+                var fl0 = legStep(phase, groundDrift(), stanceShare, 4);
+                var fr0 = legStep(phase + 0.5f, groundDrift(), stanceShare, 4);
+                var hl0 = legStep(phase + 0.5f, groundDrift(), stanceShare, 4);
+                var hr0 = legStep(phase, groundDrift(), stanceShare, 4);
+                p.fl = new V3(p.fl.x + fl0.x, p.fl.y, p.fl.z + fl0.z);
+                p.fr = new V3(p.fr.x + fr0.x, p.fr.y, p.fr.z + fr0.z);
+                p.hl = new V3(p.hl.x + hl0.x, p.hl.y, p.hl.z + hl0.z);
+                p.hr = new V3(p.hr.x + hr0.x, p.hr.y, p.hr.z + hr0.z);
+                break;
+            }
+            case Gait.scuttle: {
+                // Many legs move in a travelling ripple, and the body rocks with them.
+                var ripple = sin(w * 2);
+                p.hip.y += ripple * 2.4f; p.chest.y += ripple * 1.6f; p.head.y += ripple * 3.6f;
+                p.chest.z += abs(ripple) * 1.6f; p.head.z += abs(ripple) * 2.0f;
+                p.headRoll = ripple * 0.08f;
+                p.tailSide = ripple * 0.35f;
+                p.squash = ripple * 0.025f;
+                // The same rule for the many-legged animals: their legs step.
+                var fl0 = legStep(phase, groundDrift(), stanceShare, 4);
+                var fr0 = legStep(phase + 0.5f, groundDrift(), stanceShare, 4);
+                var hl0 = legStep(phase + 0.5f, groundDrift(), stanceShare, 4);
+                var hr0 = legStep(phase, groundDrift(), stanceShare, 4);
+                p.fl = new V3(p.fl.x + fl0.x, p.fl.y, p.fl.z + fl0.z);
+                p.fr = new V3(p.fr.x + fr0.x, p.fr.y, p.fr.z + fr0.z);
+                p.hl = new V3(p.hl.x + hl0.x, p.hl.y, p.hl.z + hl0.z);
+                p.hr = new V3(p.hr.x + hr0.x, p.hr.y, p.hr.z + hr0.z);
+                break;
+            }
+            case Gait.flutter: {
+                // Wings beat fast; the body lifts and drops with them.
+                var beat = sin(w * 4);
+                p.lift = max(0, beat) * 4.0f;
+                p.chest.z += abs(beat) * 1.4f; p.head.z += abs(beat) * 2.0f;
+                p.fl.z += max(0, beat) * 9; p.fr.z += max(0, -beat) * 9;
+                p.tailSide = sin(w * 2) * 0.25f;
+                p.squash = beat * 0.03f;
+                break;
+            }
+            case Gait.pulse: {
+                // A bell contracts and relaxes.
+                var pulse = sin(w * 2);
+                p.chest.z += pulse * 3.5f; p.hip.z += pulse * 2.0f;
+                p.squash = pulse * 0.14f;
+                p.head.z += pulse * 1.5f;
+                break;
+            }
+            case Gait.swim: {
+                // A horizontal S-wave, the same idea as the fish but slower.
+                var a = sin(w * 1.6f) * 4.0f;
+                p.chest.y += a; p.head.y += a * 1.5f; p.hip.y += a * 0.9f;
+                p.headRoll = sin(w * 1.6f - 0.8f) * 0.10f;
+                p.tailSide = sin(w * 1.6f - 1.4f) * 0.35f;
+                p.tailSideCurl = sin(w * 1.6f - 1.4f) * 0.28f;
+                break;
+            }
+            case Gait.hop: {
+                // Crouch, launch, glide, land. A hopping animal is airborne for
+                // most of the cycle, and the feet have to travel with the body
+                // while it is in the air, so they land where the body arrives.
+                //
+                // The feet touch down in the second half of the cycle, and from
+                // the moment they land they must stay over the ground, so they
+                // give back the distance the body covers from that point on.
+                var hop = max(0, sin(w));
+                p.lift = hop * 8.0f;
+                p.hip.z += hop * 3.0f; p.chest.z += hop * 4.5f; p.head.z += hop * 5.5f;
+                p.squash = -hop * 0.12f;
+                // The feet are on the ground only at the end of the cycle, while
+                // the body pushes off and flies over them, and while they are
+                // down they stay over the ground. The shared helper does exactly
+                // this, so the hop uses it rather than working it out again.
+                var hl0 = foot(phase + 0.5f, 6, 24); var hr0 = foot(phase + 0.5f, 6, 24);
+                var fl0 = foot(phase + 0.5f, 6, 24); var fr0 = foot(phase + 0.5f, 6, 24);
+                p.hl = new V3(p.hl.x + hl0.x, p.hl.y, p.hl.z + hl0.z);
+                p.hr = new V3(p.hr.x + hr0.x, p.hr.y, p.hr.z + hr0.z);
+                p.fl = new V3(p.fl.x + fl0.x, p.fl.y, p.fl.z + fl0.z);
+                p.fr = new V3(p.fr.x + fr0.x, p.fr.y, p.fr.z + fr0.z);
+                break;
+            }
+            }
+        }
+
+        // The action overrides the gait.
+        switch (act) {
+        case Act.idle: case Act.purr: case Act.meow: case Act.leftPaw: case Act.rightPaw: case Act.bothPaws: {
+            p.head.z += breathe * 0.7f; p.chest.z += breathe * 0.4f;
+            p.tailUp += sin(time * 1.7f) * 0.14f; p.tailCurl += sin(time * 1.7f - 0.9f) * 0.1f;
+            p.tailSide = sin(time * 1.1f) * 0.3f;
+            if (act == Act.meow) {
+                // The call: the head lifts and the mouth opens.
+                var k = smooth(t / 0.12f) * (1 - smooth((t - 0.8f) / 0.25f));
+                p.mouth = k; p.headPitch += 0.3f * k; p.head.z += 3 * k; p.earBack = 0.35f * k;
+            } else if (act == Act.purr) {
+                p.head.y = sin(time * 40) * 0.5f; p.hip.y = -sin(time * 40) * 0.5f;
+            }
+            break;
+        }
+        case Act.sit: {
+            sit(ref p);
+            break;
+        }
+        case Act.lieDown: {
+            loaf(ref p);
+            break;
+        }
+        case Act.sleep: {
+            if (t < 0.45f) { sit(ref p); } else { loaf(ref p); }
+            break;
+        }
+        case Act.loading: {
+            sit(ref p);
+            p.headRoll = sin(time * 2.6f) * 0.2f; p.head.y = -sin(time * 2.6f) * 2.5f;
+            break;
+        }
+        case Act.roll: {
+            p.rollY = rollAngle;
+            p.hip = new V3(-6, 0, 21); p.chest = new V3(6, 0, 23); p.head = new V3(9, 0, 27);
+            p.hipR = 18.5f; p.chestR = 18;
+            p.headPitch = -0.7f; p.earBack = 0.8f; p.tuck = 1;
+            p.tailBase = new V3(-13, 0, -4); p.tailUp = -1.2f; p.tailCurl = 0.62f; p.tailWave = 0;
+            break;
+        }
+        case Act.wake: {
+            if (t < 0.12f) { loaf(ref p); } else if (t < 0.65f) { bow(ref p); }
+            break;
+        }
+        case Act.stretch: {
+            if (t < 1.1f) { bow(ref p); p.tailUp += sin(time * 6) * 0.1f; }
+            break;
+        }
+        case Act.dig: {
+            var dw = time * 13.0f; var l = max(0, sin(dw)); var r = max(0, sin(dw + PI));
+            p.hip = new V3(-14, 0, 38 + sin(dw * 2) * 1.2f);
+            p.chest = new V3(14, 0, 23 - sin(dw * 2) * 1.0f);
+            p.head = new V3(29, sin(dw * 0.5f) * 2.5f, 29 + sin(dw * 2) * 1.5f);
+            p.headPitch = -0.35f; p.earBack = 0.25f;
+            p.fl = new V3(24 + sin(dw) * 10, 6.5f, 5 + l * 10);
+            p.fr = new V3(24 + sin(dw + PI) * 10, -6.5f, 5 + r * 10);
+            p.hl = new V3(-18, 8, 5); p.hr = new V3(-18, -8, 5);
+            p.tailUp = 1.25f; p.tailSide = sin(dw * 0.5f) * 0.45f;
+            break;
+        }
+        case Act.fall: {
+            p.tailUp = 0.5f;
+            if (t < 0.8f) { run(ref p); p.head.z += 4; }
+            else if (t < 2.15f) {
+                var k = sin(time * 9) * 1.5f;
+                p.rollX = PI * 0.9f; p.lift = 2;
+                p.hip = new V3(-16, 0, 33); p.chest = new V3(12, 0, 34); p.head = new V3(34, 0, 37);
+                p.headPitch = -0.85f; p.headYaw = 0.35f * viewSide;
+                p.fl = new V3(14 + k, 8, 1); p.fr = new V3(10 - k, -8, 1);
+                p.hl = new V3(-20 - k, 8, 1); p.hr = new V3(-16 + k, -8, 1);
+                p.tailUp = 0; p.tailCurl = 0.02f;
+            } else { loaf(ref p); p.head.z += 8; }
+            break;
+        }
+        }
+
+        // Look toward the pointer, like the other animals do.
+        var look = wrapAngle(-PI / 2 - heading);
+        if (act == Act.idle || act == Act.walk || act == Act.run) {
+            p.headYaw = max(-0.25f, min(0.25f, look));
         }
         return p;
     }
@@ -1234,8 +1639,16 @@ sealed class Animator
         // The head leads the stride slightly, which is how birds actually walk.
         p.head.x += stride * 0.35f;
         p.chest.x += stride * 0.18f;
-        p.fl.x += stride; p.fr.x -= stride;
-        p.hl.x -= stride; p.hr.x += stride;
+        // A bird's legs step in opposite directions, so each one has to give
+        // back the distance the body covers, or the foot skates along the
+        // branch. The leg only reaches a little, so the touch down is short.
+        //
+        // Each leg is planted for half of the cycle, so the shared helper is
+        // asked for a half-length stance by running the foot at twice the rate.
+        var fl0 = foot(phase * 2, 0, 9, 2); var fr0 = foot(phase * 2 + 1, 0, 9, 2);
+        var hl0 = foot(phase * 2 + 1, 0, 9, 2); var hr0 = foot(phase * 2, 0, 9, 2);
+        p.fl.x += stride + fl0.x; p.fr.x -= stride - fr0.x;
+        p.hl.x -= stride + hl0.x; p.hr.x += stride - hr0.x;
         p.fl.z = max(0, sin(step) * 5); p.fr.z = max(0, sin(step + PI) * 5);
         p.hl.z = max(0, sin(step + PI) * 5); p.hr.z = max(0, sin(step) * 5);
         if (birdIsPenguin && (act == Act.walk || act == Act.run)) {

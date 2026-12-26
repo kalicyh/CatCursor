@@ -63,8 +63,13 @@ sealed partial class Studio : Window
     readonly Sandbox sandbox = new Sandbox();
     readonly Image stage = new Image(), badge = new Image { Width = 32, Height = 32 };
     readonly Viewbox preview = new Viewbox { Stretch = Stretch.Uniform };
-    readonly StackPanel side = new StackPanel { Margin = new Thickness(14) }, gallery = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(20, 0, 20, 14) };
-    readonly ScrollViewer shelf = new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled }, panel = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    readonly StackPanel side = new StackPanel { Margin = new Thickness(14) };
+    readonly UniformGrid gallery = new UniformGrid { Columns = 7 };
+    readonly TextBox search = new TextBox { Width = 150, Padding = new Thickness(5, 3, 5, 3), VerticalAlignment = VerticalAlignment.Center, ToolTip = "按中英文名称或物种搜索" };
+    readonly ComboBox category = new ComboBox { Width = 120, Margin = new Thickness(8, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+    readonly TextBlock matchCount = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Foreground = Soft };
+    readonly ScrollViewer shelf = new ScrollViewer { MaxHeight = 106, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(16, 0, 16, 10) };
+    readonly ScrollViewer panel = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     readonly CheckBox power = new CheckBox { Style = (System.Windows.Style)Look["switch"], VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock warning = new TextBlock { Foreground = B("A12720"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(20, 0, 20, 8) };
     readonly TextBlock hint = new TextBlock { Foreground = Soft, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 6) };
@@ -132,12 +137,21 @@ sealed partial class Studio : Window
 
         delete = Pill("删除", AskDelete);
         var bar = new DockPanel { Margin = new Thickness(20, 10, 20, 6), LastChildFill = false };
-        bar.Children.Add(new TextBlock { Text = $"{Skin.Builtins.Length} 个内置预设与自定义角色", FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center });
+        AutomationProperties.SetName(search, "搜索角色");
+        AutomationProperties.SetName(category, "角色分组");
+        category.ItemsSource = new[] { "全部" }.Concat(Catalogue.GroupLabels);
+        category.SelectedIndex = 0;
+        search.TextChanged += (o, e) => FilterGallery();
+        category.SelectionChanged += (o, e) => FilterGallery();
+        search.KeyDown += (o, e) => { if (e.Key == Key.Escape) { search.Clear(); e.Handled = true; } };
+        bar.Children.Add(new TextBlock { Text = "搜索角色", FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+        bar.Children.Add(search); bar.Children.Add(category); bar.Children.Add(matchCount);
         foreach (var b in new[] { delete, Pill("复制当前角色", model.Duplicate), Pill("随机惊喜", () => model.Add(Skin.Surprise())) })
         {
             b.IsEnabled = model.CanEdit; DockPanel.SetDock(b, Dock.Right); bar.Children.Add(b);
         }
-        shelf.Content = gallery; shelf.PreviewMouseWheel += (o, e) => { shelf.ScrollToHorizontalOffset(shelf.HorizontalOffset - e.Delta); e.Handled = true; };
+        shelf.Content = gallery;
+        SizeChanged += (o, e) => shelf.MaxHeight = ActualHeight >= 760 ? 212 : 106;
         var foot = new StackPanel(); foot.Children.Add(bar); foot.Children.Add(shelf);
         var all = new DockPanel();
         DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(warning, Dock.Top); DockPanel.SetDock(foot, Dock.Bottom);
@@ -235,23 +249,43 @@ sealed partial class Studio : Window
         var s = model.Current; power.IsChecked = model.set.enabled; power.Content = model.set.enabled ? "桌面宠物已开启" : "桌面宠物已暂停";
         delete.Visibility = s.IsBuiltin ? Visibility.Collapsed : Visibility.Visible; bone.IsEnabled = s.animal != Animal.picture;
         if (shown != s.Key) { shown = s.Key; badge.Source = Source(Still.Head(s, 64)); }
-        var list = model.custom.AsEnumerable().Reverse().Concat(Skin.Builtins).ToList(); string now = s.id + string.Join("\n", list.Select(x => x.Key));
-        if (listed != now)
-        {
-            listed = now; gallery.Children.Clear(); Button on = null;
-            foreach (var x in list)
-            {
-                var c = new StackPanel { Width = 78 }; c.Children.Add(new Image { Source = Thumb(x), Width = 72, Height = 72 });
-                c.Children.Add(new TextBlock { Text = x.ShortName, FontSize = 11.5, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = x.id == s.id ? FontWeights.Bold : FontWeights.Normal });
-                var b = new Button { Content = c, Style = (System.Windows.Style)Look["tile"], Margin = new Thickness(0, 0, 8, 0), Background = x.id == s.id ? B("E7D093") : Card }; AutomationProperties.SetName(b, x.ShortName);
-                string id = x.id; b.Click += (o, e) => model.Select(id); gallery.Children.Add(b); if (x.id == s.id) on = b;
-            }
-            on?.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => { if (on.IsDescendantOf(shelf)) on.BringIntoView(); }));
-        }
+        FilterGallery();
         Status();
         if (tab == 2) SetFrame(index);
         if (tab == 3) GenerateSheet();
     }
+    void FilterGallery()
+    {
+        var current = model.Current;
+        string q = search.Text.Trim();
+        AnimalGroup? group = category.SelectedIndex > 0 ? (AnimalGroup?)(category.SelectedIndex - 1) : null;
+        var list = model.custom.AsEnumerable().Reverse().Concat(Skin.Builtins).Where(x => x.Matches(q, group)).ToList();
+        string now = current.id + "\n" + string.Join("\n", list.Select(x => x.Key));
+        if (listed == now) return;
+        listed = now;
+        matchCount.Text = list.Count == 0 ? "没有匹配的角色" : $"{list.Count} 个角色";
+        gallery.Children.Clear();
+        Button selected = null;
+        foreach (var x in list)
+        {
+            bool active = x.id == current.id;
+            var c = new StackPanel();
+            c.Children.Add(new Image { Source = Thumb(x), Width = 66, Height = 66 });
+            c.Children.Add(new TextBlock { Text = x.ShortName, FontSize = 11.5, TextAlignment = TextAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = active ? FontWeights.Bold : FontWeights.Normal });
+            var b = new Button { Content = c, Style = (System.Windows.Style)Look["tile"], Margin = new Thickness(4),
+                Height = 98, Background = active ? B("E7D093") : Card, ToolTip = x.ShortName + " · " + x.name };
+            AutomationProperties.SetName(b, x.ShortName);
+            string id = x.id; b.Click += (o, e) => model.Select(id);
+            gallery.Children.Add(b);
+            if (active) selected = b;
+        }
+        if (selected == null) shelf.ScrollToTop();
+        else selected.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => {
+            if (selected.IsDescendantOf(shelf)) selected.BringIntoView();
+        }));
+    }
+
     void Status()
     {
         warning.Text = model.Warning;
@@ -322,35 +356,13 @@ sealed partial class Studio : Window
         updates.Add(s => b.IsChecked = get()); side.Children.Add(b); return b;
     }
 
-    static void ChangeAnimal(Style s, Animal a)
-    {
-        var old = s.animal;
-        if (s.word == Skin.Word(old)) s.word = Skin.Word(a);
-        s.animal = a;
-        if (a == Animal.fox) s.fluff = 2.4f; else if (old == Animal.fox) s.fluff = 1;
-        s.tailKind = TailKind.auto; s.crest = Crest.auto;
-        if (a == Animal.panda) s.pattern = Pattern.panda;
-        else if (a == Animal.redpanda) s.pattern = Pattern.redpanda;
-        else if (a.isDino() || a == Animal.shark || a == Animal.dolphin || a == Animal.turtle) s.pattern = Pattern.belly;
-        else if (a == Animal.seal || a == Animal.owl) { s.pattern = Pattern.spots; s.nose = a == Animal.seal; }
-        else if (a == Animal.corgi || a == Animal.penguin) { s.pattern = Pattern.tuxedo; s.nose = a == Animal.corgi; }
-        else if (a == Animal.capybara || a == Animal.squirrel || a == Animal.hedgehog) { s.pattern = Pattern.solid; s.nose = true; }
-        else if (a.isGiraffe()) { s.pattern = Pattern.giraffe; s.nose = false; }
-        else if (a == Animal.crab) { s.pattern = Pattern.solid; s.nose = false; }
-        else if (a == Animal.frog) { s.pattern = Pattern.belly; s.nose = false; }
-        else if (a == Animal.pig) { s.pattern = Pattern.patches; s.nose = true; }
-        else if (a.isFish()) s.pattern = Pattern.scales;
-        else if (a.isBird()) s.pattern = Pattern.feather;
-        else if (old.isPanda() || old.isDino() || old.isOcean() || old.isBird()) s.pattern = Pattern.solid;
-    }
-
     void StyleForm(Style s)
     {
         Words("名称", x => x.name, (x, v) => x.name = v);
         var note = new TextBlock { Text = "修改内置预设会自动创建并应用副本。", Foreground = Soft, FontSize = 12, Margin = new Thickness(0, 0, 0, 8) };
         side.Children.Add(note);
         updates.Add(x => note.Visibility = x.IsBuiltin ? Visibility.Visible : Visibility.Collapsed);
-        Pick("物种", Skin.AnimalLabels, x => (int)x.animal, (x, i) => ChangeAnimal(x, (Animal)i));
+        Pick("物种", Skin.AnimalLabels, x => (int)x.animal, (x, i) => x.ChangeAnimal((Animal)i));
         if (s.animal == Animal.picture)
         {
             Words("Emoji", x => x.emoji, (x, v) => { x.emoji = Last(v); x.imageFile = null; });
@@ -497,6 +509,12 @@ sealed partial class Studio : Window
         foreach (var m in moves) { Press(m.Value); yield return "move " + m.Key; }
         Press(tabCursor); yield return "cursor tab"; Press(tabStyle); yield return "style tab";
         Press(bone); yield return "bones on"; Press(bone); yield return "bones off";
+        category.SelectedIndex = 1 + (int)AnimalGroup.farm;
+        search.Text = "奶牛";
+        if (gallery.Children.Count != 1) throw new InvalidOperationException("Category search failed");
+        Press((Button)gallery.Children[0]); yield return "catalogue search";
+        if (model.Current.animal != Animal.cow) throw new InvalidOperationException("Search selected the wrong animal");
+        search.Clear(); category.SelectedIndex = 0;
         for (int i = 0; i < gallery.Children.Count; i++) { Press((Button)gallery.Children[i]); yield return "style " + model.Current.id; }
         model.Select(Skin.Builtins.First(s => s.hero != Power.none).id);
         Press(tabs[2]); yield return "mechanism tab";
