@@ -28,7 +28,7 @@ sealed class Sandbox : IDisposable
         var scene = new Canvas { Width = W, Height = H, Background = Brushes.Transparent, ClipToBounds = true };
         var window = new Border { Width = 212, Height = 134, Background = Brushes.White, CornerRadius = new CornerRadius(9),
             BorderBrush = Brushes.LightGray, BorderThickness = new Thickness(1) };
-        window.Child = new TextBlock { Text = "窗口顶栏", Background = Brushes.Gainsboro, Padding = new Thickness(10, 6, 0, 6),
+        window.Child = new TextBlock { Text = Lang.L("stage.bar"), Background = Brushes.Gainsboro, Padding = new Thickness(10, 6, 0, 6),
             VerticalAlignment = VerticalAlignment.Top, Foreground = Brushes.DimGray };
         Canvas.SetLeft(window, top.minX - 32); Canvas.SetTop(window, H - top.y);
         scene.Children.Add(window); scene.Children.Add(image); Host.Child = scene;
@@ -101,7 +101,7 @@ sealed class Sandbox : IDisposable
             Ball(dt);
             a.animal = s.animal; bones = model.set.showBones;
             k = (float)Math.Max(0.55, Math.Min(1.05, model.set.size / 96));
-            follower.size = k; follower.allowSleep = model.set.naps;
+            follower.size = k; follower.allowSleep = model.set.naps; follower.toy = Toys.Read(model.set.toy);
             if (inPlace)
             {
                 cue = trigger; trigger = null; manual -= dt;

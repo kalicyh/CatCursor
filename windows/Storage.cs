@@ -29,7 +29,7 @@ static class Store
 
 sealed class Settings
 {
-    public string selected = "midnight";
+    public string selected = "midnight", language = "", look = "yarn", toy = "yarn";
     public bool enabled = true, hidePointer = true, showDot = true, hideTyping = true, naps = true, sounds = true;
     public bool showBones = false, windowPerching = true;
     public double size = 72, opacity = 1, soundVolume = 0.5;
@@ -45,7 +45,7 @@ sealed class ConfigFile
     byte[] snapshot;
     string last;
     public bool Loaded { get; private set; }
-    public string Warning => unknown.Count == 0 ? null : $"有 {unknown.Count} 条角色配置暂时无法识别，已保留原始记录。";
+    public string Warning => unknown.Count == 0 ? null : Lang.L("error.unknown", "count", unknown.Count.ToString());
 
     public ConfigFile(string folder, string legacy, string name)
     {
@@ -81,7 +81,7 @@ sealed class ConfigFile
             File.WriteAllBytes(temp, bytes);
             var current = Read(file);
             if (current == null ? snapshot != null : snapshot == null || !current.SequenceEqual(snapshot))
-                throw new IOException(name + " 已被其他程序修改，本次编辑未保存。请重新打开应用。");
+                throw new IOException(name + " " + Lang.L("error.changed"));
             if (current == null) File.Move(temp, file); else File.Replace(temp, file, null);
             snapshot = bytes; last = text;
         }
@@ -90,7 +90,7 @@ sealed class ConfigFile
 
     public Settings LoadSettings()
     {
-        if (!(Load("{}") is Row row)) throw new InvalidDataException("settings.json 格式错误。");
+        if (!(Load("{}") is Row row)) throw new InvalidDataException(Lang.L("error.invalid", "name", "settings.json"));
         var settings = new Settings();
         foreach (var f in typeof(Settings).GetFields())
         {
@@ -105,6 +105,8 @@ sealed class ConfigFile
             else throw new InvalidDataException(f.Name);
             row.Remove(f.Name);
         }
+        if (settings.look != "parts") settings.look = "yarn";
+        settings.toy = Toys.Read(settings.toy).ToString();
         settings.size = Math.Max(36, Math.Min(150, settings.size));
         settings.opacity = Math.Max(0.3, Math.Min(1, settings.opacity));
         settings.soundVolume = Math.Max(0, Math.Min(1, settings.soundVolume));
@@ -120,7 +122,7 @@ sealed class ConfigFile
     }
     public List<Style> LoadStyles()
     {
-        if (!(Load("[]") is object[] rows)) throw new InvalidDataException("styles.json 格式错误。");
+        if (!(Load("[]") is object[] rows)) throw new InvalidDataException(Lang.L("error.invalid", "name", "styles.json"));
         var ids = new HashSet<string>(Style.Builtins.Select(s => s.id));
         var result = new List<Style>();
         for (int i = 0; i < rows.Length; i++)

@@ -27,7 +27,7 @@ final class StyleStore {
     private var extraFields: [String: [String: Any]] = [:]
     private(set) var loaded = false
     var warning: String? {
-        unrecognized.isEmpty ? nil : "有 \(unrecognized.count) 条角色配置暂时无法识别，已保留原始记录。"
+        unrecognized.isEmpty ? nil : L("error.unknown", ["count": String(unrecognized.count)])
     }
 
     convenience init() { self.init(folder: Store.folder, legacy: Store.legacy) }

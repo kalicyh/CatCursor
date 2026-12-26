@@ -29,18 +29,18 @@ sealed partial class Studio
 
     void MechanismForm()
     {
-        Head("动作状态");
+        Head(Lang.L("frame.moves"));
         var buttons = new UniformGrid { Columns = 3 };
         actions.Clear();
         foreach (var a in Acts.Featured)
         {
-            var b = Pill(Acts.ShortLabels[(int)a], () => {
+            var b = Pill(a.Label(), () => {
                 mechAction = a; progress = 0; SetFrame(0); model.Sound(a);
             });
-            b.ToolTip = Acts.Labels[(int)a]; actions.Add(a, b); buttons.Children.Add(b);
+            b.ToolTip = a.Label(); actions.Add(a, b); buttons.Children.Add(b);
         }
         side.Children.Add(buttons);
-        Head("朝向");
+        Head(Lang.L("sheet.heading"));
         var directions = new UniformGrid { Columns = 3, Width = 180 };
         compass.Clear();
         foreach (var (name, angle) in new[] { ("↖", 2.35f), ("↑", 1.57f), ("↗", 0.78f), ("←", 3.14f), ("●", -2.3f), ("→", 0f), ("↙", -2.35f), ("↓", -1.57f), ("↘", -0.78f) })
@@ -49,27 +49,27 @@ sealed partial class Studio
             compass.Add(angle, b); directions.Children.Add(b);
         }
         side.Children.Add(directions);
-        Check("显示骨骼", () => mechBones, v => { mechBones = v; SetFrame(index); });
-        Note("红色为脊柱，蓝色为四肢，黄色为末梢。");
-        tools.Children.Add(Pill("上一帧", () => Seek(index - 1)));
+        Check(Lang.L("stage.bones"), () => mechBones, v => { mechBones = v; SetFrame(index); });
+        Note(Lang.L("frame.legend"));
+        tools.Children.Add(Pill(Lang.L("frame.prev"), () => Seek(index - 1)));
         play = Pill("", () => Pause(playing));
         tools.Children.Add(play); Pause(!playing);
-        tools.Children.Add(Pill("下一帧", () => Seek(index + 1)));
+        tools.Children.Add(Pill(Lang.L("frame.next"), () => Seek(index + 1)));
         var rates = new Dictionary<double, Button>();
         foreach (var rate in new[] { 0.25, 0.5, 1.0 })
         {
             var b = Pill(rate + "×", () => {
                 speed = rate;
-                foreach (var pair in rates) pair.Value.Background = pair.Key == speed ? Gold : Card;
+                foreach (var pair in rates) Highlight(pair.Value, pair.Key == speed);
             });
-            b.Background = rate == speed ? Gold : Card;
+            Highlight(b, rate == speed);
             tools.Children.Add(b); rates.Add(rate, b);
         }
         scrub.ValueChanged -= Scrub;
         scrub.ValueChanged += Scrub;
     }
     void Scrub(object sender, RoutedPropertyChangedEventArgs<double> e) { if (!seeking && tab == 2) Seek((int)Math.Round(e.NewValue)); }
-    void Pause(bool pause) { playing = !pause; play.Content = playing ? "暂停" : "播放"; play.Background = playing ? Gold : Card; }
+    void Pause(bool pause) { playing = !pause; play.Content = playing ? Lang.L("frame.pause") : Lang.L("frame.play"); Highlight(play, playing); }
     void Seek(int i) { Pause(true); progress = 0; SetFrame(i); }
     void Turn(float a) { mechAngle = M.wrapAngle(a); SetFrame(index); }
     void AnimateFrame(double dt)
@@ -83,10 +83,10 @@ sealed partial class Studio
     {
         index = (i + Still.Frames) % Still.Frames;
         seeking = true; scrub.Value = index; seeking = false;
-        hint.Text = $"{Acts.Labels[(int)mechAction]}   ·   第 {index + 1} / {Still.Frames} 帧   ·   拖动预览旋转";
-        foreach (var pair in actions) pair.Value.Background = pair.Key == mechAction ? Gold : Card;
+        hint.Text = mechAction.Label() + " · " + Lang.L("frame.number", "frame", (index + 1).ToString()) + " · " + Lang.L("stage.turn");
+        foreach (var pair in actions) Highlight(pair.Value, pair.Key == mechAction);
         var closest = compass.Keys.OrderBy(x => Math.Abs(M.wrapAngle(mechAngle - x))).First();
-        foreach (var pair in compass) pair.Value.Background = pair.Key == closest ? Gold : Card;
+        foreach (var pair in compass) Highlight(pair.Value, pair.Key == closest);
         var s = model.Current;
         float t = mechAction.Cycle() * index / Still.Frames;
         stage.Source = Source(Still.Image(s, mechAction, t, mechAngle, 1.5f, bones: mechBones, sparks: frames.Sample(s, mechAction, mechAngle, t)));
@@ -94,23 +94,23 @@ sealed partial class Studio
 
     void SheetForm()
     {
-        Head("精灵图设置");
-        var actions = new ComboBox { ItemsSource = Acts.Featured.Select(a => Acts.Labels[(int)a]).ToList(), SelectedIndex = Array.IndexOf(Acts.Featured, sheetAction) };
+        Head(Lang.L("sheet.settings"));
+        var actions = new ComboBox { ItemsSource = Acts.Featured.Select(a => a.Label()).ToList(), SelectedIndex = Array.IndexOf(Acts.Featured, sheetAction) };
         actions.SelectionChanged += (o, e) => {
             if (actions.SelectedIndex < 0) return;
             sheetAction = Acts.Featured[actions.SelectedIndex]; GenerateSheet();
         };
-        Row("动作", actions, 52);
+        Row(Lang.L("sheet.action"), actions, 52);
         var angles = new[] { -2.3f, 0, -1.57f, 3.14f, 1.57f };
-        var headings = new ComboBox { ItemsSource = new[] { "默认左前 (-132°)", "正右 (0°)", "正前 (-90°)", "正左 (180°)", "正后 (90°)" }, SelectedIndex = Array.IndexOf(angles, sheetAngle) };
+        var headings = new ComboBox { ItemsSource = new[] { Lang.L("frame.default"), Lang.L("frame.right"), Lang.L("frame.front"), Lang.L("frame.left"), Lang.L("frame.back") }, SelectedIndex = Array.IndexOf(angles, sheetAngle) };
         headings.SelectionChanged += (o, e) => {
             if (headings.SelectedIndex < 0) return;
             sheetAngle = angles[headings.SelectedIndex]; GenerateSheet();
         };
-        Row("朝向", headings, 52);
-        Check("包含骨骼层", () => sheetBones, v => { sheetBones = v; GenerateSheet(); });
-        save = Pill("导出 24 帧透明 PNG 精灵图", Export); save.Background = Gold; side.Children.Add(save);
-        Note("每帧 240 × 220 像素，从左到右排成 6 列 4 行。点击格子可在「骨骼与机制」中查看该帧。");
+        Row(Lang.L("sheet.heading"), headings, 52);
+        Check(Lang.L("sheet.bones"), () => sheetBones, v => { sheetBones = v; GenerateSheet(); });
+        save = Pill(Lang.L("sheet.export"), Export); Highlight(save, true); side.Children.Add(save);
+        Note(Lang.L("sheet.hint"));
         stage.MouseLeftButtonDown -= PickFrame;
         stage.MouseLeftButtonDown += PickFrame;
     }
@@ -139,16 +139,16 @@ sealed partial class Studio
         var job = rendering = new CancellationTokenSource();
         var token = job.Token;
         var s = model.Current; var a = sheetAction; var heading = sheetAngle; var bones = sheetBones;
-        stage.Source = null; save.IsEnabled = false; hint.Text = "正在生成 24 帧…";
+        stage.Source = null; save.IsEnabled = false; hint.Text = Lang.L("sheet.busy");
         try
         {
             // Only publish a frozen image of the latest selection. The encoder uses the same pixels.
             var result = await Task.Run(() => Source(Still.SpriteSheet(s, a, heading, bones, token)), token);
             if (token.IsCancellationRequested) return;
-            stage.Source = sheet = result; save.IsEnabled = true; hint.Text = "选择任意一帧查看动作细节";
+            stage.Source = sheet = result; save.IsEnabled = true; hint.Text = Lang.L("sheet.inspect");
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception e) { if (!token.IsCancellationRequested) hint.Text = "精灵图生成失败。" + e.Message; }
+        catch (Exception e) { if (!token.IsCancellationRequested) hint.Text = Lang.L("sheet.failed") + e.Message; }
         finally { if (rendering == job) rendering = null; job.Dispose(); }
     }
     public void SaveSheet(string path)
@@ -158,10 +158,10 @@ sealed partial class Studio
     }
     void Export()
     {
-        var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "PNG 图片|*.png", FileName = "CatCursor-" + sheetAction + ".png" };
+        var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "PNG|*.png", FileName = "CatCursor-" + sheetAction + ".png" };
         if (dialog.ShowDialog(this) != true) return;
-        try { SaveSheet(dialog.FileName); hint.Text = "已导出 " + Path.GetFileName(dialog.FileName); }
+        try { SaveSheet(dialog.FileName); hint.Text = Lang.L("sheet.done", "name", Path.GetFileName(dialog.FileName)); }
         catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is NotSupportedException)
-        { MessageBox.Show(this, "导出失败。\n" + e.Message, "喵趣光标"); }
+        { MessageBox.Show(this, Lang.L("sheet.error") + "\n" + e.Message, Lang.L("studio.app")); }
     }
 }

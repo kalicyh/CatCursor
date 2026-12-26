@@ -119,9 +119,10 @@ final class Overlay: NSObject {
     var script: ((Double) -> MouseSample?)?
     private var scriptT = 0.0
     private(set) var running = false
-    var model: Model!
+    let model: Model
 
-    override init() {
+    init(model: Model) {
+        self.model = model
         super.init()
         win.contentView = cat
         let v = NSView(); v.wantsLayer = true; dotWin.contentView = v
@@ -247,16 +248,19 @@ final class Overlay: NSObject {
 
         if model.hidePointer, script == nil { if tick % 6 == 0 { SystemPointer.hide() } } else { SystemPointer.show() }
         let k = CGFloat(model.size) / 100
-        follower.size = k; follower.allowSleep = model.naps
+        if script == nil {
+            let kc = CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown)
+            m.typed = kc != keys; keys = kc
+        }
+        follower.size = k; follower.allowSleep = model.naps; follower.toy = model.toy
         let style = model.current
         follower.anim.configure(style.animal)
         let wasP = follower.pos
         follower.step(dt, m)
         if script == nil, let c = follower.cue { model.sound(c) }
 
-        let kc = CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown)
-        if kc != keys { keys = kc; if model.hideTyping, follower.idle > 0.3 { typingHidden = true } }
-        if follower.idle < 0.05 { typingHidden = false }
+        if m.typed, model.hideTyping, script == nil, follower.idle > 0.3 { typingHidden = true }
+        if !model.hideTyping || follower.idle < 0.05 || (follower.calm > 30 && follower.anim.act == .play) { typingHidden = false }
         fade += ((typingHidden ? 0 : 1) - fade) * CGFloat(1 - exp(-10 * dt))
         win.alphaValue = fade * CGFloat(model.opacity)
 
@@ -283,7 +287,7 @@ final class Overlay: NSObject {
 
         // Keep active rendering locked at native refresh (60fps on 60Hz, 120fps on ProMotion) without
         // mid-motion frame-rate switching; only step down after sustained stillness or deep sleep.
-        let quiet = follower.idle > 3.0 && hypot(follower.pos.x - wasP.x, follower.pos.y - wasP.y) < 0.05 && !yarn.moving && power?.showing != true
+        let quiet = follower.idle > 3.0 && hypot(follower.pos.x - wasP.x, follower.pos.y - wasP.y) < 0.05 && !yarn.moving && power?.showing != true && follower.anim.act != .play
         let want: Float = (follower.anim.act == .sleep && follower.idle > 45) ? 15 : (quiet ? 30 : 120)
         if l.preferredFrameRateRange.preferred != want {
             let minF: Float = want == 120 ? 60 : want
@@ -312,6 +316,7 @@ final class Yarn: NSObject {
         win?.orderFrontRegardless(); place()
     }
     func remove() { win?.orderOut(nil); win = nil; view = nil }
+    func recolor() { view?.needsDisplay = true }
     func grab() { grabbed = true; v = .zero }
     private func place() { win?.setFrameOrigin(CGPoint(x: c.x - 32, y: c.y - 32)) }
 
@@ -346,7 +351,7 @@ final class YarnView: NSView {
     override func mouseDown(with e: NSEvent) { owner?.grab() }
     override func rightMouseDown(with e: NSEvent) { owner?.remove() }
     override func draw(_ d: NSRect) {
-        let c = NSGraphicsContext.current!.cgContext, r: CGFloat = 16, gold = NSColor(hex: "E5B437").cgColor, dark = NSColor(hex: "B98A1E").cgColor
+        let c = NSGraphicsContext.current!.cgContext, r: CGFloat = 16, gold = NSColor(hex: Look.now.accentHex).cgColor, dark = NSColor(hex: Look.now == .yarn ? "8E2239" : "B98A1E").cgColor
         c.setFillColor(NSColor(white: 0, alpha: 0.14).cgColor); c.fillEllipse(in: CGRect(x: 20, y: 11, width: 34, height: 11))
         let tail = CGMutablePath(); tail.move(to: CGPoint(x: 38, y: 18)); tail.addCurve(to: CGPoint(x: 61, y: 15), control1: CGPoint(x: 48, y: 8), control2: CGPoint(x: 52, y: 22))
         c.setLineCap(.round)

@@ -23,7 +23,7 @@ static class Program
         string After(string flag, int offset = 1) { int i = Array.IndexOf(args, flag); return i >= 0 && i + offset < args.Length ? args[i + offset] : null; }
         if (After("--guard") is string pid) return Guard(int.Parse(pid));
         bool testing = args.Any(a => a.StartsWith("--") && a.EndsWith("test") ||
-            a == "--sheet" || a == "--heroes" || a == "--char" || a == "--chars" || a == "--icon");
+            a == "--toys" || a == "--sheet" || a == "--heroes" || a == "--char" || a == "--chars" || a == "--icon");
         string temporary = null;
         if (testing)
         {
@@ -32,6 +32,7 @@ static class Program
         }
         try
         {
+            if (After("--toys") is string toys) { Toys.Sheet(toys); return 0; }
             if (After("--sheet") is string sheet) { Still.Sheet(sheet); return 0; }
             if (After("--heroes") is string heroes) { Still.Heroes(heroes); return 0; }
             if (After("--chars") is string chars) { Still.Characters(chars); return 0; }
@@ -111,27 +112,30 @@ static class Program
     {
         try { File.AppendAllText(Path.Combine(Store.Folder, "errors.txt"), DateTime.Now + " " + e + "\n\n"); } catch (IOException) { }
         if (Interlocked.Exchange(ref told, 1) == 0 && Environment.GetEnvironmentVariable("CATCURSOR_DIR") == null)
-            MessageBox.Show("喵趣光标运行出错。" + e.Message + "\n\n日志位置  " + Path.Combine(Store.Folder, "errors.txt"), "喵趣光标", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(Lang.L("error.stopped", "reason", e.Message) + "\n\n" + Lang.L("error.details", "file", Path.Combine(Store.Folder, "errors.txt")), Lang.L("studio.app"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 }
 
 /// The icon in the corner of the taskbar, its menu, and the shortcut.
 sealed class Tray : NativeWindow, IDisposable
 {
+    readonly System.Windows.Threading.DispatcherTimer iconTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
     readonly Model model; readonly Overlay overlay; readonly System.Windows.Application app; readonly NotifyIcon icon; Studio studio; string drawn; IntPtr handle;
 
     public Tray(Model m, Overlay o, System.Windows.Application a)
     {
         model = m; overlay = o; app = a; CreateHandle(new CreateParams());
         Native.RegisterHotKey(Handle, 1, 0x4000 | 1 | 2 | 4, 'C');       // Ctrl + Alt + Shift + C
-        icon = new NotifyIcon { Text = "喵趣光标 · CatCursor", ContextMenuStrip = new ContextMenuStrip { ImageScalingSize = new Size(28, 28) } };
+        icon = new NotifyIcon { Text = "CatCursor", ContextMenuStrip = new ContextMenuStrip { ImageScalingSize = new Size(28, 28) } };
         icon.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) OpenStudio(); };
         icon.ContextMenuStrip.Opening += (s, e) => { Fill(icon.ContextMenuStrip.Items); e.Cancel = false; };
-        Draw(); icon.Visible = true; model.Changed += Draw;
+        iconTimer.Tick += (o, e) => { iconTimer.Stop(); Draw(); };
+        Draw(); icon.Visible = true; model.Changed += ScheduleIcon;
     }
     protected override void WndProc(ref Message m) { if (m.Msg == 0x312) model.Toggle(!model.set.enabled); base.WndProc(ref m); }
 
     /// The icon follows the chosen style.
+    void ScheduleIcon() { iconTimer.Stop(); iconTimer.Start(); }
     void Draw()
     {
         var s = model.Current; if (drawn == s.Key) return; drawn = s.Key;
@@ -152,10 +156,10 @@ sealed class Tray : NativeWindow, IDisposable
         var c = model.set;
         void Add(string t, Action a, bool on = false, string keys = null, bool ok = true) =>
             l.Add(new ToolStripMenuItem(t, null, (s, e) => a()) { Checked = on, ShortcutKeyDisplayString = keys, Enabled = ok });
-        Add("打开控制中心…", OpenStudio);
-        Add(c.enabled ? "暂停桌面宠物" : "恢复桌面宠物", () => model.Toggle(!c.enabled), false, "Ctrl+Alt+Shift+C");
+        Add(Lang.L("studio.open"), OpenStudio);
+        Add(c.enabled ? Lang.L("studio.stop") : Lang.L("studio.start"), () => model.Toggle(!c.enabled), false, "Ctrl+Alt+Shift+C");
         l.Add(new ToolStripSeparator());
-        var styles = new ToolStripMenuItem($"切换角色（{Style.Builtins.Length} 预设 + 自定义）");
+        var styles = new ToolStripMenuItem(Lang.L("studio.styles", "count", Style.Builtins.Length.ToString()));
         var groups = Catalogue.GroupLabels;
         foreach (var group in model.All.GroupBy(s => s.Group).OrderBy(g => g.Key))
         {
@@ -175,19 +179,19 @@ sealed class Tray : NativeWindow, IDisposable
             styles.DropDownItems.Add(menu);
         }
         l.Add(styles);
-        var sizes = new ToolStripMenuItem("宠物大小");
-        foreach (var (label, size) in new[] { ("小 · S", 52), ("中 · M", 72), ("大 · L", 108) })
+        var sizes = new ToolStripMenuItem(Lang.L("cursor.size"));
+        foreach (var (label, size) in new[] { (Lang.L("studio.small"), 52), (Lang.L("studio.medium"), 72), (Lang.L("studio.large"), 108) })
             sizes.DropDownItems.Add(new ToolStripMenuItem($"{label} ({size})", null, (o, e) => {
                 c.size = size; model.SaveSoon();
             }) { Checked = Math.Abs(c.size - size) < 8 });
         l.Add(sizes); l.Add(new ToolStripSeparator());
-        Add(overlay.HasYarn ? "收起毛线球" : "抛毛线球", overlay.ToggleYarn, ok: c.enabled);
-        Add("窗口顶栏攀爬", () => { c.windowPerching = !c.windowPerching; model.SaveSoon(); }, c.windowPerching);
-        Add("显示骨骼", () => { c.showBones = !c.showBones; model.SaveSoon(); }, c.showBones);
-        Add(c.sounds ? $"互动音效（音量 {(int)(c.soundVolume*100)}%）" : "互动音效（已静音）",
+        Add(overlay.HasYarn ? Lang.L("menu.yarnAway") : Lang.L("menu.yarnThrow"), overlay.ToggleYarn, ok: c.enabled);
+        Add(Lang.L("stage.perch"), () => { c.windowPerching = !c.windowPerching; model.SaveSoon(); }, c.windowPerching);
+        Add(Lang.L("stage.bones"), () => { c.showBones = !c.showBones; model.SaveSoon(); }, c.showBones);
+        Add(c.sounds ? Lang.L("studio.sound", "volume", ((int)(c.soundVolume*100)).ToString()) : Lang.L("studio.muted"),
             () => { c.sounds = !c.sounds; model.SaveSoon(); model.Sound(Act.meow); }, c.sounds);
         l.Add(new ToolStripSeparator());
-        Add("退出 CatCursor", app.Shutdown);
+        Add(Lang.L("menu.quit"), app.Shutdown);
     }
     public void OpenStudio()
     {
@@ -195,5 +199,5 @@ sealed class Tray : NativeWindow, IDisposable
         if (studio.WindowState == System.Windows.WindowState.Minimized) studio.WindowState = System.Windows.WindowState.Normal;
         studio.Show(); studio.Activate();
     }
-    public void Dispose() { Native.UnregisterHotKey(Handle, 1); icon.Visible = false; ClearMenu(); icon.ContextMenuStrip.Dispose(); icon.Dispose(); if (handle != IntPtr.Zero) Native.DestroyIcon(handle); DestroyHandle(); }
+    public void Dispose() { model.Changed -= ScheduleIcon; iconTimer.Stop(); Native.UnregisterHotKey(Handle, 1); icon.Visible = false; ClearMenu(); icon.ContextMenuStrip.Dispose(); icon.Dispose(); if (handle != IntPtr.Zero) Native.DestroyIcon(handle); DestroyHandle(); }
 }

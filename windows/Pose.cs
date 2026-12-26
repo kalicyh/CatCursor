@@ -2,13 +2,12 @@ using System;
 using System.Runtime.InteropServices;
 using static M;
 
-enum Act { idle, walk, run, sit, loading, lieDown, sleep, wake, leftPaw, rightPaw, bothPaws, drag, fall, purr, stretch, meow, roll, scrollStretch, dig, shakeGently, shakeHard }
+enum Act { idle, walk, run, sit, loading, lieDown, sleep, wake, leftPaw, rightPaw, bothPaws, drag, fall, purr, stretch, meow, roll, scrollStretch, dig, shakeGently, shakeHard, play }
 enum EyeMode { open = 0, happy = 1, closed = 2, dizzy = 3 }
 
 static class Acts
 {
-    public static readonly string[] Labels = { "待机 · Idle", "散步 · Walk", "奔跑 · Run", "坐姿 · Sit", "等待 · Loading", "趴卧 · Lie down", "睡觉 · Sleep", "醒来 · Wake up", "左爪 · Left paw", "右爪 · Right paw", "双爪 · Both paws", "拖拽 · Drag", "旋转摔倒 · Spin & fall", "呼噜转圈 · Purr & turn", "伸懒腰 · Stretch", "叫声 · Voice", "翻滚 · Roll", "滚轮拉长 · Scroll stretch", "刨地嗅探 · Dig/sniff", "轻摇 · Shake gently", "剧烈摇晕 · Shake hard" };
-    public static readonly string[] ShortLabels = { "待机", "散步", "奔跑", "坐姿", "等待", "趴卧", "睡觉", "醒来", "左爪", "右爪", "双爪", "拖拽", "摔倒", "呼噜", "伸懒腰", "叫声", "翻滚", "拉长", "刨地", "轻摇", "摇晕" };
+    public static string Label(this Act a) => Lang.L("move." + a);
     public static readonly Act[] Featured = { Act.idle, Act.walk, Act.run, Act.sit, Act.loading, Act.lieDown, Act.sleep, Act.wake, Act.leftPaw, Act.rightPaw, Act.bothPaws, Act.fall, Act.purr, Act.stretch, Act.meow, Act.roll, Act.scrollStretch, Act.dig, Act.shakeGently, Act.shakeHard };
     public static readonly Act[] QuickBar = { Act.idle, Act.walk, Act.run, Act.sit, Act.lieDown, Act.sleep, Act.leftPaw, Act.bothPaws, Act.meow, Act.purr, Act.dig, Act.shakeHard };
     /// Length of one play; null = lasts as long as the situation does.
@@ -106,6 +105,8 @@ sealed class Animator
     bool isGoose => animal == Animal.goose;
     float blinkAt = 2, twitchAt = 3;
 
+    public Plaything toys = Plaything.yarn, toy = Plaything.yarn;
+    public float toyTime, toyShow;
     public bool finished => act.Duration() is float d && t >= d;
 
     public void play(Act a, bool restart = false)
@@ -120,8 +121,9 @@ sealed class Animator
         else if (a == Act.stretch || a == Act.wake || a == Act.dig) motion.squash += 1;
         act = a; t = 0;
         if (a == Act.roll) rollAngle = 0;
+        if (a == Act.play) toy = toys.Pick();
     }
-    public void seek(float x) { t = x; time = x; cycles = x * gait; phase = frac(cycles); wind = capeLift; rollAngle = x * rollSpeed; pose = target(); motion = default; }
+    public void seek(float x) { t = x; toyTime = x; toyShow = act == Act.play ? 1 : 0; time = x; cycles = x * gait; phase = frac(cycles); wind = capeLift; rollAngle = x * rollSpeed; pose = target(); motion = default; }
 
     public void step(float dt)
     {
@@ -130,6 +132,8 @@ sealed class Animator
         // While the button is held, freeze the tap at the moment of contact.
         if (held && (act == Act.leftPaw || act == Act.rightPaw || act == Act.bothPaws) && t > 0.16f) t = 0.16f; else t += dt;
         if (act.Duration() is float d && t > d) t = d;
+        if (act == Act.play) toyTime = t;
+        toyShow += ((act == Act.play ? 1 : 0) - toyShow) * (1 - (float)Math.Exp(-(act == Act.play ? 9 : 16) * dt));
         if (speed > 0 && (act == Act.walk || act == Act.run || act == Act.drag)) {
             bool running = act == Act.run;
             gait = clamp(max(gait, speed / (running ? 72 : 40)), running ? 2 : 1.1f, running ? 12 : 9);
@@ -145,6 +149,7 @@ sealed class Animator
         {
             case Act.leftPaw: case Act.rightPaw: case Act.bothPaws: case Act.dig: rate = 46; break;
             case Act.walk: case Act.run: case Act.drag: case Act.roll: case Act.shakeGently: case Act.shakeHard: rate = 34; break;
+            case Act.play: rate = 24; break;
             case Act.sleep: case Act.sit: case Act.loading: case Act.lieDown: rate = 11; break;
         }
         // Whole-body rotations wrap, so unwind them before blending back.
@@ -166,6 +171,7 @@ sealed class Animator
                 case Act.sleep: return t > 0.8f ? EyeMode.closed : EyeMode.open;
                 case Act.purr: case Act.meow: case Act.shakeGently: return EyeMode.happy;
                 case Act.fall: case Act.shakeHard: return EyeMode.dizzy;
+                case Act.play: return toy.Happy(t) ? EyeMode.happy : EyeMode.open;
                 case Act.wake: return t < 0.55f ? EyeMode.closed : EyeMode.open;
                 case Act.stretch: return t > 0.35f && t < 0.95f ? EyeMode.closed : EyeMode.open;
                 default: return EyeMode.open;
@@ -218,6 +224,21 @@ sealed class Animator
     float groundDrift() => drift;
 
     Pose target() {
+        var p = bodyPose();
+        if (act != Act.play) return p;
+        if (isFish || isShark || isDolphin || isSeal || isTurtle || isCrab || isBird || isFrog || isGiraffe) {
+            var spot = toy.At(t).p;
+            p.headYaw += spot.y * 0.022f;
+            p.headPitch += (spot.z - p.head.z) * 0.006f;
+            p.head.x += 3 * sin(t * 6);
+            p.lift += max(0, spot.z - 26) * 0.25f;
+        } else toy.Pose(ref p, t);
+        if (time > blinkAt) p.eyeOpen = 0;
+        if (time > twitchAt) p.earBack += 0.3f;
+        return p;
+    }
+
+    Pose bodyPose() {
         if (isFish || isShark || isDolphin) { return fishTarget(); }
         if (isSeal) { return sealTarget(); }
         if (isTurtle) { return turtleTarget(); }

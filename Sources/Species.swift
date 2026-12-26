@@ -107,24 +107,8 @@ enum Extra: String {
 enum AnimalGroup: String, CaseIterable, Identifiable {
     case cats, heroes, pandas, dinos, ocean, birds, farm, wild, reptile, small, invert, friends, custom
     var id: String { rawValue }
-    var shortLabel: String { String(label.prefix { $0 != " " }) }
-    var label: String {
-        switch self {
-        case .cats: return "猫咪与萌宠 · Cats & Friends"
-        case .heroes: return "超级英雄 · Superheroes"
-        case .pandas: return "熊猫 · Pandas"
-        case .dinos: return "恐龙 · Dinosaurs"
-        case .ocean: return "海洋与极地 · Ocean & Polar"
-        case .birds: return "鸟类 · Birds"
-        case .farm: return "农场家畜 · Farm Animals"
-        case .wild: return "野生动物 · Wildlife"
-        case .reptile: return "爬行小兽 · Reptiles & Critters"
-        case .small: return "袖珍萌物 · Tiny Companions"
-        case .invert: return "无脊椎奇客 · Invertebrates"
-        case .friends: return "新伙伴 · New Friends"
-        case .custom: return "自定义 · Custom"
-        }
-    }
+    var shortLabel: String { label }
+    var label: String { L("group.\(self)") }
 }
 
 /// Everything the rig and the animator need to know about one species.

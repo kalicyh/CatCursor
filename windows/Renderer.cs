@@ -134,7 +134,7 @@ sealed unsafe partial class Renderer
     public void Draw(RigFrame f, Surface to, float scale, float ox = 0, float oy = 0)
     {
         var u = f.u; int n = f.prims.Count;
-        if (n > MaxPrims) throw new InvalidOperationException("角色包含过多图元。");
+        if (n > MaxPrims) throw new InvalidOperationException(Lang.L("error.prims"));
         u.viewport = new V4(to.w / scale, to.h / scale, 0, 0);
         u.bbox.x -= ox; u.bbox.y -= oy; u.bbox.z -= ox; u.bbox.w -= oy;
         u.view.x = scale; u.view.y = to.h; u.view.z = n; u.headC.x -= ox; u.headC.y -= oy;

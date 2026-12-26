@@ -77,7 +77,7 @@ sealed unsafe partial class Renderer
                 Marshal.OffsetOf(typeof(Pipeline), "formats").ToInt32() != 580 ||
                 sizeof(Resource) != 56 || sizeof(Barrier) != 32 || sizeof(Location) != 48 ||
                 sizeof(Uniforms) != 304 || sizeof(Prim) != 96 || sizeof(Spark) != 48)
-                throw new NotSupportedException("需要 64 位 Windows 的 D3D12 数据布局。");
+                throw new NotSupportedException(Lang.L("error.graphics64"));
         }
 
         public D3D12(bool warp)
@@ -197,10 +197,10 @@ sealed unsafe partial class Renderer
             {
                 Ok(((delegate* unmanaged[Stdcall]<IntPtr, ulong, IntPtr, int>)Fn(fence, 9))
                     (fence, serial, ready.SafeWaitHandle.DangerousGetHandle()), "SetEventOnCompletion");
-                if (!ready.WaitOne(5000)) throw new InvalidOperationException("D3D12 等待 GPU 超时。");
+                if (!ready.WaitOne(5000)) throw new InvalidOperationException(Lang.L("error.gpuTimeout"));
             }
             pending = false;
-            if (completed(fence) != serial) throw new InvalidOperationException("D3D12 设备已断开。");
+            if (completed(fence) != serial) throw new InvalidOperationException(Lang.L("error.gpuLost"));
         }
 
         public void Render(Surface to, Uniforms u, void* data, int count, bool particles)

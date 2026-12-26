@@ -14,7 +14,7 @@ struct MouseSample {
     var leftClicks = 0, rightClicks = 0, otherClicks = 0
     var scroll: CGFloat = 0
     var volume: Float? = nil
-    var busy = false, small = false
+    var busy = false, small = false, typed = false
     var perchLedge: WindowLedge? = nil
     /// Pointer speed in points per second. `hasV` is false when the source could not measure it.
     var vx: CGFloat = 0, vy: CGFloat = 0
@@ -38,6 +38,9 @@ final class Follower {
     var pos = CGPoint(x: 400, y: 400)
     var size: CGFloat = 1
     var allowSleep = true
+    var toy = Plaything.none
+    private(set) var calm: Double = 0
+    private var playFrom = 12.0, playFor = 15.0
     private(set) var shrink: CGFloat = 1
     private(set) var idle: Double = 0
     private(set) var gap: CGFloat = 0
@@ -59,6 +62,7 @@ final class Follower {
         let wasIdle = idle
         if moved > 0.5 || m.leftClicks + m.rightClicks + m.otherClicks > 0 || m.scroll != 0 { idle = 0 } else { idle += dt }
         if idle < wasIdle { nextStretch = .random(in: 12...17) }
+        if idle == 0 || m.typed || m.left || m.right || m.other { if calm > 0 { playFrom = .random(in: 11...14); playFor = .random(in: 14...20) }; calm = 0 } else { calm += dt }
         shrink += ((m.small ? 0.62 : 1) - shrink) * CGFloat(1 - exp(-12 * dt))
         let k = size * shrink, act = anim.act
         // The furthest the pet may travel in one frame, in screen points.
@@ -156,8 +160,10 @@ final class Follower {
         let ex = goal.x - pos.x, ey = goal.y - pos.y, err = hypot(ex, ey)
         gap = dist
         var speed: CGFloat = 0
-        if !locked || dist > 260 {
-            let f = CGFloat(1 - exp(-(m.left ? 22.0 : 12.0) * dt))
+        // Allow small movements during a spin, then smoothly follow under the usual speed cap.
+        let pullIn = locked ? max(0, 1 - 90 / max(err, 1)) : 1
+        if pullIn > 0 {
+            let f = CGFloat(1 - exp(-(m.left ? 22.0 : 12.0) * dt)) * pullIn
             // The pet has a top speed. A mouse can be flicked across the
             // screen far faster than an animal can run, and if the pet tried
             // to match it the legs would have to cycle faster than they can,
@@ -200,7 +206,12 @@ final class Follower {
         }
         else if m.busy { anim.play(.loading) }
         else if act == .sleep, idle < 0.1 { anim.play(.wake) }
-        else if idle > 40, allowSleep { anim.play(.sleep) }
+        else if idle > (toy == .none ? 40 : 80), allowSleep { anim.play(.sleep) }
+        else if toy != .none, calm > playFrom {
+            let changed = anim.toys != toy
+            anim.toys = toy
+            if calm < playFrom + playFor { anim.play(.play, restart: changed) } else { playFrom = calm + .random(in: 8...14); playFor = .random(in: 14...20); anim.play(.sit) }
+        }
         else if idle > 6 { if idle > nextStretch { nextStretch = idle + .random(in: 14...24); anim.play(.stretch, restart: true) } else { anim.play(.sit) } }
         else { anim.play(.idle) }
 

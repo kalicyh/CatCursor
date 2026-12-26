@@ -18,7 +18,7 @@
      - **小粉猪**：圆钝的猪鼻盘（含两个鼻孔）、垂下的三角耳与三节卷曲的螺旋尾。
      - **小刺猬**：尖细的吻部、低伏的身形与覆满背部的尖刺（复用恐龙背刺机制，但更密更矮）。
      - **长颈鹿**：四节极长的 S 形颈链、超长细腿与蹄、头顶的骨角，以及专属的「长颈鹿斑纹」花纹。
-   - 提供中英对照的物种与动作名称，支持毛色、花纹、耳型、尾型、眼型、配饰、体型滑块与自定义贴纸图片，修改即实时应用到桌面宠物。
+   - 物种与动作名称随界面语言切换。支持毛色、花纹、耳型、尾型、眼型、配饰、体型滑块与自定义贴纸图片，修改即实时应用到桌面宠物。
 2. **20 种程序化弹簧动作状态**
    - 覆盖待机（Idle）、散步（Walk）、奔跑（Run）、坐姿（Sit）、等待（Loading）、趴卧（Lie down）、睡觉（Sleep + 飘动 Zzz）、醒来（Wake up）、左爪/右爪/双爪（Left/Right/Both paws）、旋转摔倒（Spin & fall + 星星）、呼噜转圈（Purr & turn + 爱心）、伸懒腰（Stretch）、叫声气泡（Voice）、翻滚（Roll）、滚轮拉长（Scroll stretch）、刨地嗅探（Dig/sniff + 尘土）、轻摇（Shake gently）与剧烈摇晕（Shake hard + 晕眩水洼与蚊香眼）。
 3. **骨骼视图（Show Bones）与窗口顶栏攀爬（Window Perching）**
@@ -30,9 +30,18 @@
    - **游乐场（Playground）**：可交互微缩桌面沙盒（拖拽毛线球 + 测试窗口顶栏攀爬）、12 格动作快捷触发与实时桌面控制。
    - **捏脸工坊（Make Your Own）**：完整 DIY 外观编辑器与光标行为设置。
    - **骨骼与机制（Mechanism）**：居中动作预览台、20 动作选择器、3×3 朝向方向盘、24 帧进度条、单帧步进与 0.25x/0.5x/1x 倍速播放。
-   - **帧动画表（Sprite Sheet）**：实时 24 帧（6×4）网格预览，点击任意帧跳转单帧检查，支持导出 1440 × 880 的透明 PNG 精灵图。
+   - **精灵图（Sprite Sheet）**：实时 24 帧（6×4）网格预览，点击任意帧跳转单帧检查，支持导出 1440 × 880 的透明 PNG 精灵图。
 5. **物理毛线球、真实音效与省电帧率**
    - 支持抛甩/回弹毛线球；内置 84 个 WAV 互动音效并支持音量/静音调节；静止或打盹时自动降至 30fps / 15fps 节省 CPU。
+
+## 互动玩具、语言与主题
+
+- **玩具**　在「捏脸工坊 → 光标行为 → 闲置时的玩具」选择毛线球、发条老鼠、羽毛或毛绒小鱼，也可以选「随机」或「不玩」。默认是毛线球。选中玩具可立即预览约 8 秒。桌面宠物在鼠标静止约 12 秒后开始玩，移动鼠标或打字会中断。游乐场里可以拖拽、抛出的毛线球仍可单独使用。
+- **语言**　点击控制中心顶部的对话气泡，可跟随系统或选择简体中文、英语、日语、法语、西班牙语。也可以导出模板、导入或移除[自定义语言包](Languages/README.md)。两端共用 JSON 文件，缺失的译文回退到英文。
+- **主题**　点击控制中心顶部的毛线球或猫耳，在红色「毛线」和金色「猫咪部件」之间切换。主题、语言和玩具选择会在本机保存。
+- **菜单**　macOS 左击菜单栏头像打开主题菜单，右击或按住 Control 点击可用完整分组菜单。Windows 左击托盘图标打开控制中心，右击打开分组菜单。
+
+两端均调整了跟随平滑度和打字后的恢复时机。Windows 还改进了悬浮窗置顶、管理员窗口输入判断和系统指针恢复。
 
 ## 自定义角色与旧版配置
 
@@ -48,11 +57,15 @@
 CatCursor/
 ├── build.sh                  # 一键原生编译、图标生成、音频打包与 ad-hoc 签名脚本
 ├── README.md                 # 项目说明文档
+├── Languages/                # 两端共享的语言包、翻译说明和校验脚本
 ├── Sounds/                   # 84 个 WAV 互动音效
 ├── windows/                  # Windows 原生工程、Direct3D 渲染器、HLSL 和自测
 └── Sources/                  # macOS 原生工程
     ├── main.swift            # 菜单栏、全局快捷键 (⌃⌥⌘C) 与应用生命周期
     ├── Model.swift           # 光标偏好与角色编辑
+    ├── Lang.swift            # 系统语言匹配、翻译回退与语言包导入
+    ├── Play.swift            # 主题控件、语言选择与菜单
+    ├── Toys.swift            # 闲置玩具、动作与绘制
     ├── StyleStore.swift      # 角色读写、旧版迁移与贴纸路径检查
     ├── Catalog.swift         # 新物种的名称与气泡文字
     ├── Species.swift         # 分组、体型和步态定义
@@ -75,6 +88,8 @@ CatCursor/
 
 ## 编译与运行
 
+macOS 的 `build.sh` 会把 `Languages/*.json` 复制到应用资源目录，Windows 工程会把相同的文件嵌入 EXE。修改翻译后可在仓库根目录运行 `python3 Languages/check.py` 检查词条和占位符。
+
 ### macOS
 
 ```bash
@@ -96,6 +111,7 @@ CATCURSOR_DIR="$(mktemp -d)" ./build/CatCursor.app/Contents/MacOS/CatCursor --po
 
 # 导出 6 个超级英雄的奔跑与点击效果预览
 ./build/CatCursor.app/Contents/MacOS/CatCursor --heroes build/heroes.png
+./build/CatCursor.app/Contents/MacOS/CatCursor --toys build/toys.png
 ```
 
 ### Windows 10 / 11
@@ -127,6 +143,7 @@ try {
     }
 } finally { Remove-Item Env:CATCURSOR_RENDERER -ErrorAction SilentlyContinue }
 Start-Process $exe -ArgumentList '--heroes', 'heroes.png' -Wait
+Start-Process $exe -ArgumentList '--toys', 'toys.png' -Wait
 ```
 
 另有 `--sheet out.png`、`--chars out.png`、`--char voltpaw out.png` 和 `--icon 512 out.png`。Windows 还提供 `--icon out.ico` 和 `--studiotest shots`。**仅在隔离的测试桌面运行 `--screentest shots`**，它会替换指针、移动鼠标、点击、滚动并截屏。Windows 工作流支持手动触发，可下载程序、检查日志和截图。

@@ -15,43 +15,7 @@ enum Animal: String, Codable, CaseIterable, Identifiable {
     case koi, piranha, seahorse, anglerfish
     case octopus, jellyfish, spider, scorpion, butterfly, ant, lobster
     var id: String { rawValue }
-    var label: String {
-        switch self {
-        case .cat: return "猫咪 · Cat"
-        case .fox: return "赤狐 · Fox"
-        case .bunny: return "雪兔 · Bunny"
-        case .bear: return "棕熊 · Bear"
-        case .dog: return "小狗 · Dog"
-        case .picture: return "表情/图片 · Emoji"
-        case .panda: return "大熊猫 · Giant Panda"
-        case .redpanda: return "小熊猫 · Red Panda"
-        case .trex: return "霸王龙 · T-Rex"
-        case .triceratops: return "三角龙 · Triceratops"
-        case .stegosaurus: return "剑龙 · Stegosaurus"
-        case .pinkdino: return "糖果粉恐龙 · Pink Dino"
-        case .fish: return "游鱼 · Fish"
-        case .rooster: return "公鸡 · Rooster"
-        case .goose: return "鹅 · Goose"
-        case .shark: return "鲨鱼 · Shark"
-        case .seal: return "海豹 · Seal"
-        case .capybara: return "水豚 · Capybara"
-        case .corgi: return "柯基 · Corgi"
-        case .penguin: return "帝企鹅 · Penguin"
-        case .dolphin: return "海豚 · Dolphin"
-        case .turtle: return "海龟 · Sea Turtle"
-        case .owl: return "猫头鹰 · Owl"
-        case .crab: return "螃蟹 · Crab"
-        case .frog: return "绿蛙 · Frog"
-        case .squirrel: return "松鼠 · Squirrel"
-        case .pig: return "小猪 · Pig"
-        case .hedgehog: return "刺猬 · Hedgehog"
-        case .giraffe: return "长颈鹿 · Giraffe"
-        default:
-            // The catalogue species carry their names in the catalogue table.
-            if let en = Catalog.en(rawValue) { return "\(Catalog.zh(rawValue) ?? en) · \(en)" }
-            return rawValue
-        }
-    }
+    var label: String { L("animal.\(self)") }
     var isDino: Bool { self == .trex || self == .triceratops || self == .stegosaurus || self == .pinkdino }
     var isPanda: Bool { self == .panda || self == .redpanda }
     var isFish: Bool { self == .fish }
@@ -137,37 +101,27 @@ enum Pattern: Int, Codable, CaseIterable, Identifiable {
     case suit = 12, hood = 13
     var isSuit: Bool { self == .suit || self == .hood }
     var id: Int { rawValue }
-    var label: String {
-        ["纯色 · Solid", "虎斑 · Tabby", "燕尾 · Tuxedo", "三花斑块 · Patches", "重点色 · Points", "波点 · Spots",
-         "熊猫黑白 · Panda", "小熊猫面纹 · Red Panda", "恐龙肚皮 · Dino belly", "鱼鳞 · Scales", "羽毛 · Feathers", "长颈鹿斑纹 · Giraffe patches",
-         "战衣与面罩 · Hero mask", "战衣与头套 · Hero hood"][rawValue]
-    }
+    var label: String { L("pattern.\(self)") }
 }
 
 /// Tail shape. "auto" follows the species, so older saved styles keep their original tail.
 enum TailKind: String, Codable, CaseIterable, Identifiable {
     case auto, classic, puff, ringed, dino
     var id: String { rawValue }
-    var label: String {
-        ["auto": "跟随物种 · Auto", "classic": "经典长尾 · Classic", "puff": "圆球短尾 · Round puff", "ringed": "环纹蓬松尾 · Ringed bushy", "dino": "恐龙粗尾 · Dino tail"][rawValue]!
-    }
+    var label: String { L("tail.\(self)") }
 }
 
 /// Back spikes, stegosaur plates or triceratops frill. "auto" follows the species.
 enum Crest: String, Codable, CaseIterable, Identifiable {
     case auto, none, spikes, plates, frill
     var id: String { rawValue }
-    var label: String {
-        ["auto": "跟随物种 · Auto", "none": "无 · None", "spikes": "锯齿背刺 · Dino spikes", "plates": "剑龙背板 · Stego plates", "frill": "三角龙颈盾与角 · Frill & horns"][rawValue]!
-    }
+    var label: String { L("crest.\(self)") }
 }
 
 enum Accessory: String, Codable, CaseIterable, Identifiable {
     case none, collar, bow, santa, cape
     var id: String { rawValue }
-    var label: String {
-        ["none": "无 · None", "collar": "铃铛项圈 · Collar", "bow": "蝴蝶结 · Bow", "santa": "圣诞帽 · Santa Hat", "cape": "披风 · Cape"][rawValue]!
-    }
+    var label: String { L("wear.\(self)") }
 }
 
 /// Everything that makes one character look different from another. Colours are "RRGGBB".
@@ -307,13 +261,15 @@ struct Style: Codable, Identifiable, Equatable {
         "lobster": "龙虾",
     ]
 
-    var displayName: String {
-        if let zh = Style.zhNames[id] { return "\(zh) · \(name)" }
-        return name
-    }
+    var displayName: String { shortName }
+    var shortName: String { isBuiltin ? L("style.\(id)") : name }
+    var says: String { isBuiltin || word == animal.word ? Lang.phrase(word) : word }
 
-    var shortName: String {
-        Style.zhNames[id] ?? name
+    func matches(_ query: String) -> Bool {
+        let key = "animal.\(animal.rawValue)"
+        let names = [shortName, name, Style.zhNames[id], animal.label, animal.rawValue,
+                     Lang.english?.texts[key], Lang.chinese?.texts[key]]
+        return names.contains { $0?.localizedStandardContains(query) == true }
     }
 
     static let builtins: [Style] = [
@@ -435,7 +391,8 @@ struct Style: Codable, Identifiable, Equatable {
         func hex(_ h: CGFloat, _ s: CGFloat, _ b: CGFloat) -> String { NSColor(hue: h.truncatingRemainder(dividingBy: 1), saturation: s, brightness: b, alpha: 1).hex }
         var s = Style()
         s.id = UUID().uuidString
-        s.name = ["饼干 Biscuit", "像素 Pixel", "麻薯 Mochi", "面条 Noodle", "华夫 Waffles", "酸瓜 Pickle", "彗星 Comet", "橄榄 Olive", "豆腐 Tofu", "闪电 Ziggy"].randomElement()!
+        let names = L("surprise.names").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+        s.name = names.randomElement() ?? s.name
         s.animal = [.cat, .cat, .cat, .fox, .bunny, .bear, .dog, .panda, .redpanda, .trex, .triceratops, .stegosaurus, .pinkdino, .fish, .rooster, .goose, .shark, .seal, .capybara, .corgi, .penguin, .dolphin, .turtle, .owl, .crab, .frog, .squirrel, .pig, .hedgehog, .giraffe].randomElement()!
         // The catalogue species join the pool too, each with its own default pattern.
         if Bool.random() {

@@ -26,9 +26,7 @@ sealed class SpeciesProfile
 
 static class Catalogue
 {
-    public static readonly string[] GroupLabels = {
-        "猫咪与萌宠", "超级英雄", "熊猫", "恐龙", "海洋与极地", "鸟类", "农场家畜", "野生动物", "爬行小兽", "袖珍萌物", "无脊椎奇客", "新伙伴", "自定义"
-    };
+    public static string[] GroupLabels => Style.Labels<AnimalGroup>("group");
 
     public static AnimalGroup Group(this Animal a) => a switch
     {

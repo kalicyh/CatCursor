@@ -6,8 +6,25 @@ using System.Web.Script.Serialization;
 
 static partial class SelfTest
 {
+    static void TestLanguages()
+    {
+        var en = Lang.English.texts; var ids = Lang.All.Where(l => l.file == null).Select(l => l.id).ToArray(); Check("ships five languages", new[] { "en", "zh-Hans", "fr", "ja", "es" }.All(ids.Contains), string.Join(" ", ids));
+        foreach (var l in Lang.All.Where(l => l.file == null && l.id != "en")) { var gone = en.Keys.Where(k => Language.Base(k) == k && !l.texts.ContainsKey(k)).ToArray(); Check(l.code + " is complete", gone.Length == 0, string.Join(" ", gone)); }
+        var need = Enum.GetNames(typeof(Act)).Select(x => "move." + x).Concat(Enum.GetNames(typeof(Plaything)).Select(x => "toy." + x)).Concat(Enum.GetNames(typeof(Animal)).Select(x => "animal." + x)).Concat(Enum.GetNames(typeof(Pattern)).Select(x => "pattern." + x)).Concat(Enum.GetNames(typeof(Accessory)).Select(x => "wear." + x)).Concat(Style.Builtins.Select(x => "style." + x.id)).Where(k => !en.ContainsKey(k)).ToArray(); Check("every move and style has a text", need.Length == 0, string.Join(" ", need));
+        Lang.Use("en"); Check("English stays as it was", Style.Builtins.All(x => x.ShortName == x.name && x.Says == x.word) && Lang.L("menu.off") == "Turn off" && Lang.L("cursor.login") == "Open when I sign in");
+        string Finds(params string[] w) => Lang.Match(w)?.id;
+        Check("follows the computer", Finds("fr-CA") == "fr" && Finds("zh-CN") == "zh-Hans" && Finds("es-MX") == "es" && Finds("ja") == "ja" && Finds("xx", "ja-JP") == "ja" && Finds("en-GB", "fr") == "en" && Finds("") == null); Check("Traditional Chinese readers don't get Simplified", Finds("zh-Hant-TW") == null && Finds("zh-HK") == null);
+        Lang.Use("fr"); var own = Style.Builtins.First(x => x.id == "bear").Copy(); string was = own.ShortName; own.id = "X"; own.word = "Hello"; Check("built-in styles are translated, own names and words are not", was == "Ours" && own.ShortName == "Bear" && own.Says == "Hello" && Style.Builtins.First(x => x.id == "bear").Says == "GROAR !");
+        Check("a copy of a copy keeps its name", Model.CopyName("Ours") == "Ours à moi" && Model.CopyName("Ours à moi") == "Ours à moi"); Check("fills in words", Lang.L("delete.ask", "name", "{name} $1") == "Supprimer « {name} $1 » ?");
+        Language Read(string t) { try { return new Language(t, "t", null, en); } catch (Language.Problem) { return null; } }
+        var bits = Read("{\"language\":\"Test\",\"code\":\"xx\",\"texts\":{\"tab.style\":\"Look\",\"delete.ask\":\"Gone?\",\"nonsense\":\"x\",\"tab.cursor\":5,\"edit.nose\":\" \"}}"); Check("keeps only the good lines of a file", bits != null && bits.texts.Count == 1 && bits.texts["tab.style"] == "Look");
+        Check("refuses broken files", Read("{") == null && Read("[]") == null && Read("{\"texts\":{\"tab.style\":\"x\"}}") == null && Read("{\"language\":\"A\",\"texts\":{}}") == null); Check("the file to translate opens again", Read(Lang.Template())?.texts.Count == en.Count && Lang.Template().Contains("My language"));
+        Lang.Use("");
+    }
+
     static void StudioLogic()
     {
+        TestLanguages();
         if (IntPtr.Size == 8)
         {
             Renderer.CheckD3D12Layout();
@@ -137,7 +154,10 @@ static partial class SelfTest
         var prefs = new ConfigFile(current, old, "settings.json");
         var c = prefs.LoadSettings();
         Check("migrate settings independently", c.selected == "mask" && c.size == 150 && c.soundVolume == 0 && c.showBones && !c.windowPerching);
-        c.enabled = false; prefs.Save(c);
+        Check("legacy defaults for language, theme and toy", c.language == "" && c.look == "yarn" && c.toy == "yarn");
+        c.enabled = false; c.language = "ja"; c.look = "parts"; c.toy = "feather"; prefs.Save(c);
+        var saved = new ConfigFile(current, old, "settings.json").LoadSettings();
+        Check("language, theme and toy survive restart", saved.language == "ja" && saved.look == "parts" && saved.toy == "feather");
         Check("unknown setting retained", (int)js.Deserialize<Dictionary<string, object>>(File.ReadAllText(Path.Combine(current, "settings.json")))["future"] == 33);
         Check("old files intact", File.ReadAllText(Path.Combine(old, "styles.json")) == original && File.ReadAllText(Path.Combine(old, "settings.json")) == settings);
         File.WriteAllText(path, "[]"); list.Clear(); bool conflict = false;

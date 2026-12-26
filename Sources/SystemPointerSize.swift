@@ -16,12 +16,12 @@ enum SystemPointerSize {
     private static let key = "mouseDriverCursorSize"
 
     /// The sizes macOS offers in the display settings, as multipliers.
-    static let steps: [(label: String, value: Float)] = [
-        ("标准", 1.0),
-        ("大", 1.35),
-        ("特大", 2.0),
-        ("超大", 2.65)
-    ]
+    static var steps: [(label: String, value: Float)] { [
+        (L("cursor.standard"), 1.0),
+        (L("cursor.large"), 1.35),
+        (L("cursor.larger"), 2.0),
+        (L("cursor.largest"), 2.65)
+    ] }
 
     /// The current pointer size, or 1.0 when the system has no preference.
     static var current: Float {

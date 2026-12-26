@@ -57,7 +57,7 @@ sealed class Overlay
     public Follower follower; public Yarn yarn;
     public volatile bool HasYarn;
     /// Self-test only: replaces the real mouse, and sees every finished frame.
-    public Func<double, MouseSample?> script; public Action<double, Surface, Follower> watch; public Action done;
+    public Func<double, MouseSample?> script; public Func<Hearing> hearing = Reach.Now; public Action<double, Surface, Follower> watch; public Action done;
     public Exception failed;
 
     public Overlay(Model m) { model = m; }
@@ -86,14 +86,14 @@ sealed class Overlay
             yarn = new Yarn(); follower = new Follower();
             Native.GetCursorPos(out var at); double S = Native.Scale(at), before = 0, slow = 1, raise = 0, fade = 1, scripted = 0;
             follower.jump(new P2(at.x / S + 60, -at.y / S + 30)); win.Canvas(8, 8).Clear(); win.Present(at.x, at.y, 0); win.Show(true);
-            float? volume = SystemVolume.Read(), said = null; bool busy = false, menu = false, typing = false, away = false, swapped = false; uint lastInput = 0; string pointer = "";
+            float? volume = SystemVolume.Read(), said = null; bool busy = false, menu = false, typing = false, away = false, swapped = false, deaf = false; uint lastInput = 0; string pointer = "";
             var clock = System.Diagnostics.Stopwatch.StartNew();
             while (!stop)
             {
                 while (Native.PeekMessage(out var msg, IntPtr.Zero, 0, 0, 1)) { Native.TranslateMessage(ref msg); Native.DispatchMessage(ref msg); }
                 while (todo.TryDequeue(out var job)) job();
                 double now = clock.Elapsed.TotalSeconds, dt = Math.Max(0.001, Math.Min(0.05, now - before)); before = now; slow += dt; raise += dt;
-                Native.GetCursorPos(out at);
+                if (Native.GetCursorPos(out var spot)) at = spot;       // refused on the permission screen: stay where we were
                 var ci = new Native.CURSORINFO { size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.CURSORINFO)) }; bool known = Native.GetCursorInfo(ref ci);
 
                 if (slow > 0.2)     // things that only need checking a few times a second
@@ -105,6 +105,9 @@ sealed class Overlay
                     var gt = new Native.GUITHREAD { size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.GUITHREAD)) };
                     menu = Native.GetGUIThreadInfo(0, ref gt) && (gt.flags & 0x14) != 0;
                     away = script == null && Native.SHQueryUserNotificationState(out int q) == 0 && q == 3;       // a full-screen game
+                    var access = script == null ? hearing() : Hearing.all;
+                    deaf = access != Hearing.all; away |= access == Hearing.elsewhere;
+                    if (!away) win.Raise(); // The taskbar raises itself when used.
                     scanner.Scan(at, S, script == null && model.set.windowPerching && !menu && !away);
                 }
                 MouseSample m;
@@ -115,23 +118,27 @@ sealed class Overlay
                     if (model.set.windowPerching && !menu && !away) m.ledge = scanner.Nearest(m.p);
                     said = null;
                 }
-                // Something was typed if Windows saw input and the mouse did nothing. No key is ever read.
-                var li = new Native.LASTINPUT { size = 8 }; Native.GetLastInputInfo(ref li);
-                if (li.time != lastInput) { lastInput = li.time; if (ears.events == 0 && model.set.hideTyping && follower.idle > 0.3) typing = true; }
+                // Elevated apps suppress raw mouse events. Don't mistake their clicks for typing.
+                if (script == null)
+                {
+                    var li = new Native.LASTINPUT { size = 8 }; Native.GetLastInputInfo(ref li);
+                    m.typed = li.time != lastInput && ears.events == 0; lastInput = li.time;
+                    if (m.typed && !deaf && model.set.hideTyping && follower.idle > 0.3) typing = true;
+                }
                 ears.left = ears.right = ears.other = ears.events = 0; ears.scroll = 0;
 
-                double k = model.set.size / 100; follower.size = k; follower.allowSleep = model.set.naps;
+                double k = model.set.size / 100; follower.size = k; follower.allowSleep = model.set.naps; follower.toy = Toys.Read(model.set.toy);
                 if (!model.set.hideTyping || script != null) typing = false;
                 var style = model.Current;
                 follower.anim.animal = style.animal;
                 var was = follower.pos; follower.step(dt, m);
                 if (script == null && follower.cue is Act cue) model.Sound(cue);
-                if (follower.idle < 0.05) typing = false;
+                if (follower.idle < 0.05 || deaf || (follower.calm > 30 && follower.anim.act == Act.play)) typing = false;
 
                 // The arrow becomes the dot. Asked again now and then, because Windows reloads its pointers when the theme changes.
                 string want = script != null || !model.set.hidePointer || away ? "own" : (model.set.showDot && !typing ? "dot" : "none") + S;
                 if (want != pointer || raise > 2) { if (want == "own") SystemPointer.Restore(); else SystemPointer.Replace(want.StartsWith("dot"), S); pointer = want; }
-                if (raise > 2) { raise = 0; win.Raise(); }
+                if (raise > 2) raise = 0;
 
                 fade += ((typing || away ? 0 : 1) - fade) * (1 - Math.Exp(-10 * dt));
                 double z = S * k * follower.shrink, x0 = follower.pos.x * S - Rig.OriginX * z, y0 = -follower.pos.y * S + Rig.OriginY * z;
@@ -147,7 +154,7 @@ sealed class Overlay
                 yarn.Step(dt, at, m.left, S); HasYarn = yarn.Present;
 
                 // Napping costs next to nothing: drop the frame rate when little is happening.
-                bool quiet = follower.idle > 1.5 && M.hypot(follower.pos.x - was.x, follower.pos.y - was.y) < 0.05 && !yarn.Moving && !fx.Visible;
+                bool quiet = follower.idle > 1.5 && M.hypot(follower.pos.x - was.x, follower.pos.y - was.y) < 0.05 && !yarn.Moving && !fx.Visible && follower.anim.act != Act.play;
                 if (script != null) Thread.Sleep(8);
                 else if (follower.anim.act == Act.sleep && follower.idle > 45 || fade < 0.01) Thread.Sleep(55);
                 else if (quiet) Thread.Sleep(26);
@@ -165,7 +172,7 @@ sealed class Yarn
         public Action grab, away; public Ball() : base(true) { }
         protected override void WndProc(ref Message m) { if (m.Msg == 0x201) grab(); else if (m.Msg == 0x204) { away(); return; } base.WndProc(ref m); }
     }
-    Ball win; double x, y, vx, vy, spin, lx, ly, S = 1; bool grabbed, gone;
+    Ball win; double x, y, vx, vy, spin, lx, ly, S = 1; bool grabbed, gone, red;
     const double R = 17;
     public bool Present => win != null;
     public bool Moving => win != null && (grabbed || M.hypot(vx, vy) > 3);
@@ -199,18 +206,19 @@ sealed class Yarn
             if (x < b.l + r) { x = b.l + r; vx = Math.Abs(vx) * 0.7; } if (x > b.r - r) { x = b.r - r; vx = -Math.Abs(vx) * 0.7; }
             if (y < b.t + r) { y = b.t + r; vy = Math.Abs(vy) * 0.7; } if (y > b.b - r) { y = b.b - r; vy = -Math.Abs(vy) * 0.7; }
         }
-        if (Moving || was) Paint();
+        if (Moving || was || red != Model.Red) Paint();
     }
     void Paint()
     {
-        int n = (int)(64 * S); var c = win.Canvas(n, n); c.Clear();
+        red = Model.Red; int n = (int)(64 * S); var c = win.Canvas(n, n); c.Clear();
         using (var g = Graphics.FromImage(c.bmp)) { Effects.Setup(g, n, (float)S); Draw(g, spin); }
         win.Present((int)(x - n / 2.0), (int)(y - n / 2.0), 1);
     }
     public static void Draw(Graphics g, double spin)
     {
-        using (var gold = new SolidBrush(Style.Rgb("E5B437"))) using (var ground = new SolidBrush(Color.FromArgb(36, 0, 0, 0)))
-        using (var white = new Pen(Color.White, 4.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round }) using (var thread = new Pen(gold, 2) { StartCap = LineCap.Round, EndCap = LineCap.Round }) using (var dark = new Pen(Style.Rgb("B98A1E"), 1.1f)) using (var clip = new GraphicsPath())
+        bool red = Model.Red;
+        using (var gold = new SolidBrush(Style.Rgb(red ? "C23A54" : "E5B437"))) using (var ground = new SolidBrush(Color.FromArgb(36, 0, 0, 0)))
+        using (var white = new Pen(Color.White, 4.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round }) using (var thread = new Pen(gold, 2) { StartCap = LineCap.Round, EndCap = LineCap.Round }) using (var dark = new Pen(Style.Rgb(red ? "8E2239" : "B98A1E"), 1.1f)) using (var clip = new GraphicsPath())
         {
             const float r = 16;
             g.FillEllipse(ground, 20, 11, 34, 11);

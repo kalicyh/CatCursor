@@ -77,29 +77,16 @@ sealed class Style
     public Power hero = Power.none;
     public TailKind resolvedTail => tailKind == TailKind.auto ? animal.defaultTail() : tailKind;
     public Crest resolvedCrest => crest == Crest.auto ? animal.defaultCrest() : crest;
-    public string ShortName => Names.TryGetValue(id, out var value) ? value : name;
+    public string ShortName => IsBuiltin ? Lang.L("style." + id) : name;
+    public string Says => IsBuiltin || word == Word(animal) ? Lang.Phrase(word) : word;
+    internal static string[] Labels<T>(string prefix) => Enum.GetNames(typeof(T)).Select(x => Lang.L(prefix + "." + x)).ToArray();
+    public static string[] AnimalLabels => Labels<Animal>("animal");
+    public static string[] PatternLabels => Labels<Pattern>("pattern");
+    public static string[] AccessoryLabels => Labels<Accessory>("wear");
+    public static string[] TailKindLabels => Labels<TailKind>("tail");
+    public static string[] CrestLabels => Labels<Crest>("crest");
+    public static string[] PowerLabels => Labels<Power>("power");
 
-    public static readonly string[] AnimalLabels = {
-        "猫咪 · Cat", "赤狐 · Fox", "雪兔 · Bunny", "棕熊 · Bear", "小狗 · Dog", "表情/图片 · Emoji",
-        "大熊猫 · Giant Panda", "小熊猫 · Red Panda", "霸王龙 · T-Rex", "三角龙 · Triceratops", "剑龙 · Stegosaurus", "糖果粉恐龙 · Pink Dino",
-        "游鱼 · Fish", "公鸡 · Rooster", "鹅 · Goose", "鲨鱼 · Shark", "海豹 · Seal", "水豚 · Capybara",
-        "柯基 · Corgi", "帝企鹅 · Penguin", "海豚 · Dolphin", "海龟 · Sea Turtle", "猫头鹰 · Owl", "螃蟹 · Crab",
-        "绿蛙 · Frog", "松鼠 · Squirrel", "小猪 · Pig", "刺猬 · Hedgehog", "长颈鹿 · Giraffe", "奶牛 · Cow",
-        "绵羊 · Sheep", "白马 · Horse", "山羊 · Goat", "牧羊犬 · Sheepdog", "毛驴 · Donkey", "羊驼 · Llama",
-        "骆驼 · Camel", "小鹿 · Deer", "大象 · Elephant", "河马 · Hippo", "犀牛 · Rhino", "狮子 · Lion",
-        "老虎 · Tiger", "豹子 · Leopard", "灰狼 · Wolf", "浣熊 · Raccoon", "袋鼠 · Kangaroo", "考拉 · Koala",
-        "树懒 · Sloth", "鳄鱼 · Crocodile", "蜥蜴 · Lizard", "小蛇 · Snake", "犰狳 · Armadillo", "小老鼠 · Mouse",
-        "仓鼠 · Hamster", "跳鼠 · Jerboa", "鼹鼠 · Mole", "野兔 · Rabbit", "鸭子 · Duck", "天鹅 · Swan",
-        "孔雀 · Peacock", "鹦鹉 · Parrot", "火烈鸟 · Flamingo", "乌鸦 · Crow", "雄鹰 · Eagle", "巨嘴鸟 · Toucan",
-        "鸵鸟 · Ostrich", "几维鸟 · Kiwi", "锦鲤 · Koi", "食人鱼 · Piranha", "海马 · Seahorse", "鮟鱇鱼 · Anglerfish",
-        "章鱼 · Octopus", "水母 · Jellyfish", "蜘蛛 · Spider", "蝎子 · Scorpion", "蝴蝶 · Butterfly", "蚂蚁 · Ant",
-        "龙虾 · Lobster"
-    };
-    public static readonly string[] PatternLabels = { "纯色 · Solid", "虎斑 · Tabby", "燕尾 · Tuxedo", "三花斑块 · Patches", "重点色 · Points", "波点 · Spots", "熊猫黑白 · Panda", "小熊猫面纹 · Red Panda", "恐龙肚皮 · Dino belly", "鱼鳞 · Scales", "羽毛 · Feathers", "长颈鹿斑纹 · Giraffe patches", "战衣与面罩 · Hero mask", "战衣与头套 · Hero hood" };
-    public static readonly string[] AccessoryLabels = { "无 · None", "铃铛项圈 · Collar", "蝴蝶结 · Bow", "圣诞帽 · Santa Hat", "披风 · Cape" };
-    public static readonly string[] TailKindLabels = { "跟随物种 · Auto", "经典长尾 · Classic", "圆球短尾 · Round puff", "环纹蓬松尾 · Ringed bushy", "恐龙粗尾 · Dino tail" };
-    public static readonly string[] CrestLabels = { "跟随物种 · Auto", "无 · None", "锯齿背刺 · Dino spikes", "剑龙背板 · Stego plates", "三角龙颈盾与角 · Frill & horns" };
-    public static readonly string[] PowerLabels = { "无 · None", "闪电 · Lightning", "火焰 · Fire", "冰雪 · Ice", "地震 · Earthquake", "暗影 · Shadow", "星尘 · Stardust" };
     public static readonly string[] Words = {
         "MEOW!", "YIP!", "SQUEAK!", "ROAR!", "WOOF!", "HEY!",
         "MUNCH!", "CHIRP!", "RAWR!", "STOMP!", "GROWL!", "MEEP!",
@@ -313,7 +300,9 @@ sealed class Style
     {
         if (group.HasValue && group.Value != Group) return false;
         bool Contains(string text) => text.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
-        return query.Length == 0 || Contains(ShortName) || Contains(name) || Contains(AnimalLabels[(int)animal]) || Contains(animal.ToString());
+        var key = "animal." + animal;
+        return query.Length == 0 || Contains(ShortName) || Contains(name) || Contains(Lang.L(key)) || Contains(animal.ToString())
+            || (Names.TryGetValue(id, out var zh) && Contains(zh)) || Contains(Lang.English.texts[key]) || Contains(Lang.Chinese.texts[key]);
     }
     public void ChangeAnimal(Animal next)
     {
@@ -386,7 +375,7 @@ sealed class Style
     static T Pick<T>(params T[] l) => l[R.Next(l.Length)];
     public static Style Surprise()
     {
-        var s = new Style { name = Pick("Biscuit", "Pixel", "Mochi", "Noodle", "Waffles", "Pickle", "Comet", "Olive", "Tofu", "Ziggy"), animal = Pick(Animal.cat, Animal.cat, Animal.cat, Animal.fox, Animal.bunny, Animal.bear, Animal.dog, Animal.panda, Animal.redpanda, Animal.trex, Animal.triceratops, Animal.stegosaurus, Animal.pinkdino, Animal.fish, Animal.rooster, Animal.goose, Animal.shark, Animal.seal, Animal.capybara, Animal.corgi, Animal.penguin, Animal.dolphin, Animal.turtle, Animal.owl, Animal.crab, Animal.frog, Animal.squirrel, Animal.pig, Animal.hedgehog, Animal.giraffe) };
+        var s = new Style { name = Pick(Lang.L("surprise.names").Split(',').Select(n => n.Trim()).ToArray()), animal = Pick(Animal.cat, Animal.cat, Animal.cat, Animal.fox, Animal.bunny, Animal.bear, Animal.dog, Animal.panda, Animal.redpanda, Animal.trex, Animal.triceratops, Animal.stegosaurus, Animal.pinkdino, Animal.fish, Animal.rooster, Animal.goose, Animal.shark, Animal.seal, Animal.capybara, Animal.corgi, Animal.penguin, Animal.dolphin, Animal.turtle, Animal.owl, Animal.crab, Animal.frog, Animal.squirrel, Animal.pig, Animal.hedgehog, Animal.giraffe) };
         if (R.Next(2) != 0) s.animal = (Animal)R.Next((int)Animal.cow, AnimalLabels.Length);
         s.word = Word(s.animal);
         s.pattern = s.animal.Profile()?.pattern ?? (Pattern)R.Next((int)Pattern.suit);

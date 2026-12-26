@@ -5,17 +5,24 @@ import SwiftUI
 final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
     let model = Model()
     var overlay: Overlay!, item: NSStatusItem!, window: NSWindow?
+    private var panel: MenuPanel?
     private var hotKey: EventHotKeyRef?, iconWork: DispatchWorkItem?
     private let iconQueue = DispatchQueue(label: "local.catcursor.icons", qos: .utility)
 
     func applicationDidFinishLaunching(_ n: Notification) {
         let me = Bundle.main.bundleIdentifier ?? ""
         if !me.isEmpty, NSRunningApplication.runningApplications(withBundleIdentifier: me).count > 1 { NSApp.terminate(nil); return }
-        overlay = Overlay(); overlay.model = model
+        overlay = Overlay(model: model)
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        let menu = NSMenu(); menu.delegate = self; item.menu = menu
+        item.button?.target = self; item.button?.action = #selector(openMenu); item.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
         model.onToggle = { [weak self] on in on ? self?.overlay.start() : self?.overlay.stop() }
         model.onStyle = { [weak self] in self?.refreshIcons() }
+        model.onLanguage = { [weak self] in self?.buildMainMenu(); self?.refreshStudio() }
+        model.onLook = { [weak self] in
+            self?.refreshStudio()
+            self?.overlay.yarn.recolor()
+            self?.refreshIcons()
+        }
         refreshIcons(); registerHotKey(); buildMainMenu()
         if CommandLine.arguments.contains("--selftest") { SelfTest.run(overlay, model); return }
         if model.enabled { overlay.start() }
@@ -34,9 +41,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         iconWork?.cancel()
         let w = DispatchWorkItem { [weak self] in
             guard let self else { return }
-            let s = self.model.current
+            let s = self.model.current, look = self.model.look
             let apply: (CGImage?, CGImage?) -> Void = { [weak self] headImg, appImg in
-                guard let self else { return }
+                guard let self, self.model.current == s, self.model.look == look else { return }
                 if let i = headImg {
                     let g = NSImage(cgImage: i, size: NSSize(width: 22, height: 22))
                     g.accessibilityDescription = "CatCursor"
@@ -45,16 +52,37 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
                 if let i = appImg { NSApp.applicationIconImage = NSImage(cgImage: i, size: NSSize(width: 256, height: 256)) }
             }
             if s.animal == .picture {
-                apply(Still.head(s, px: 66), Still.appIcon(s, px: 512))
+                apply(Still.head(s, px: 66), Still.appIcon(s, px: 512, look: look))
             } else {
                 self.iconQueue.async {
                     let h = Still.head(s, px: 66)
-                    let a = Still.appIcon(s, px: 512)
+                    let a = Still.appIcon(s, px: 512, look: look)
                     DispatchQueue.main.async { apply(h, a) }
                 }
             }
         }
         iconWork = w; DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: w)
+    }
+
+    private func refreshStudio() {
+        window?.title = L("studio.title")
+        window?.backgroundColor = NSColor(hex: model.look.pageHex)
+        (window?.contentViewController as? ControlCenterController)?.refreshAppearance()
+    }
+
+    @objc func openMenu() {
+        guard let b = item.button else { return }
+        if NSApp.currentEvent?.type == .rightMouseDown || NSApp.currentEvent?.modifierFlags.contains(.control) == true {
+            panel?.close()
+            let menu = NSMenu()
+            menuNeedsUpdate(menu)
+            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: b.isFlipped ? b.bounds.height : 0), in: b)
+            return
+        }
+        if let p = panel { p.close(); return }
+        let v = CatMenu(model: model, yarnOut: overlay.yarn.present, throwYarn: { [weak self] in self?.panel?.close(); self?.yarn() }, customize: { [weak self] in self?.panel?.close(); self?.openStudio() }, quit: { NSApp.terminate(nil) })
+        let p = MenuPanel(v, under: b) { [weak self] in self?.panel = nil; self?.item.button?.highlight(false) }
+        panel = p; p.makeKeyAndOrderFront(nil); DispatchQueue.main.async { p.makeFirstResponder(nil); b.highlight(self.panel != nil) }      // no ring around the first slider until Tab is pressed
     }
 
     func menuNeedsUpdate(_ m: NSMenu) {
@@ -64,13 +92,13 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
             i.target = self; i.state = on ? .on : .off; m.addItem(i)
         }
 
-        add("打开控制中心…", #selector(openStudio), key: ",")
-        let t = NSMenuItem(title: model.enabled ? "暂停桌面宠物" : "恢复桌面宠物", action: #selector(toggle), keyEquivalent: "c")
+        add(L("studio.open"), #selector(openStudio), key: ",")
+        let t = NSMenuItem(title: model.enabled ? L("studio.stop") : L("studio.start"), action: #selector(toggle), keyEquivalent: "c")
         t.keyEquivalentModifierMask = [.control, .option, .command]; t.target = self; m.addItem(t)
         m.addItem(.separator())
 
         // Characters submenu (all presets + custom), ordered by category
-        let styles = NSMenuItem(title: "切换角色（\(Style.builtins.count) 预设 + 自定义）", action: nil, keyEquivalent: ""), sub = NSMenu()
+        let styles = NSMenuItem(title: L("studio.styles", ["count": String(Style.builtins.count)]), action: nil, keyEquivalent: ""), sub = NSMenu()
         func header(_ t: String) { let h = NSMenuItem(title: t, action: nil, keyEquivalent: ""); h.isEnabled = false; sub.addItem(h) }
         // The groups come straight from the species catalogue, so the menu and the
         // gallery always agree on what is in each group.
@@ -92,8 +120,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         styles.submenu = sub; m.addItem(styles)
 
         // Pet size submenu (S / M / L)
-        let sizeMenu = NSMenuItem(title: "宠物大小", action: nil, keyEquivalent: ""), sizeSub = NSMenu()
-        for (label, val) in [("小 · S (52pt)", 52.0), ("中 · M (72pt)", 72.0), ("大 · L (108pt)", 108.0)] {
+        let sizeMenu = NSMenuItem(title: L("cursor.size"), action: nil, keyEquivalent: ""), sizeSub = NSMenu()
+        for (label, val) in [(L("studio.small") + " (52pt)", 52.0), (L("studio.medium") + " (72pt)", 72.0), (L("studio.large") + " (108pt)", 108.0)] {
             let i = NSMenuItem(title: label, action: #selector(pickSize(_:)), keyEquivalent: "")
             i.target = self; i.representedObject = val; i.state = abs(model.size - val) < 8 ? .on : .off
             sizeSub.addItem(i)
@@ -101,13 +129,13 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         sizeMenu.submenu = sizeSub; m.addItem(sizeMenu)
 
         m.addItem(.separator())
-        add(overlay.yarn.present ? "收起毛线球" : "抛毛线球", #selector(yarn))
+        add(overlay.yarn.present ? L("menu.yarnAway") : L("menu.yarnThrow"), #selector(yarn))
         m.items.last?.isEnabled = model.enabled
-        add("窗口顶栏攀爬", #selector(togglePerch), model.windowPerching)
-        add("显示骨骼", #selector(toggleBones), model.showBones)
-        add(model.sounds ? "互动音效（音量 \(Int(model.soundVolume * 100))%）" : "互动音效（已静音）", #selector(toggleSounds), model.sounds)
+        add(L("stage.perch"), #selector(togglePerch), model.windowPerching)
+        add(L("stage.bones"), #selector(toggleBones), model.showBones)
+        add(model.sounds ? L("studio.sound", ["volume": String(Int(model.soundVolume * 100))]) : L("studio.muted"), #selector(toggleSounds), model.sounds)
         m.addItem(.separator())
-        add("退出 CatCursor", #selector(quit), key: "q")
+        add(L("menu.quit"), #selector(quit), key: "q")
         m.autoenablesItems = false
     }
 
@@ -123,11 +151,11 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     @objc func openStudio() {
         if window == nil {
             let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1020, height: 760), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-            w.title = "喵趣光标 · CatCursor 控制中心"
+            w.title = L("studio.title")
             w.minSize = NSSize(width: 920, height: 700)
             w.isReleasedWhenClosed = false
             w.delegate = self
-            w.backgroundColor = NSColor(hex: "ECECE9")
+            w.backgroundColor = NSColor(hex: model.look.pageHex)
             w.contentViewController = ControlCenterController(model: model, overlay: overlay)
             w.center()
             window = w
@@ -140,9 +168,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
 
     private func buildMainMenu() {
         let main = NSMenu(), a = NSMenuItem(), e = NSMenuItem(), w = NSMenuItem(); main.items = [a, e, w]
-        let am = NSMenu(); am.addItem(withTitle: "隐藏 CatCursor", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"); am.addItem(withTitle: "退出 CatCursor", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"); a.submenu = am
-        let em = NSMenu(title: "编辑"); for (t, s, k) in [("撤销", "undo:", "z"), ("剪切", "cut:", "x"), ("拷贝", "copy:", "c"), ("粘贴", "paste:", "v"), ("全选", "selectAll:", "a")] { em.addItem(withTitle: t, action: Selector(s), keyEquivalent: k) }; e.submenu = em
-        let wm = NSMenu(title: "窗口"); wm.addItem(withTitle: "关闭", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"); wm.addItem(withTitle: "最小化", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"); w.submenu = wm
+        let am = NSMenu(); am.addItem(withTitle: L("menu.hide"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"); am.addItem(withTitle: L("menu.quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"); a.submenu = am
+        let em = NSMenu(title: L("menu.edit")); for (t, s, k) in [(L("menu.undo"), "undo:", "z"), (L("menu.cut"), "cut:", "x"), (L("menu.copy"), "copy:", "c"), (L("menu.paste"), "paste:", "v"), (L("menu.selectAll"), "selectAll:", "a")] { em.addItem(withTitle: t, action: Selector(s), keyEquivalent: k) }; e.submenu = em
+        let wm = NSMenu(title: L("menu.window")); wm.addItem(withTitle: L("menu.close"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"); wm.addItem(withTitle: L("menu.minimize"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"); w.submenu = wm
         NSApp.mainMenu = main
     }
     private func registerHotKey() {
@@ -153,6 +181,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
 }
 
 let args = CommandLine.arguments
+if let i = args.firstIndex(of: "--toys"), args.count > i + 1 { Still.toys(args[i + 1]); exit(0) }
 if let i = args.firstIndex(of: "--sheet"), args.count > i + 1 { Still.sheet(args[i + 1]); exit(0) }
 if let i = args.firstIndex(of: "--heroes"), args.count > i + 1 { Still.heroes(args[i + 1]); exit(0) }
 if let i = args.firstIndex(of: "--chars"), args.count > i + 1 { Still.chars(args[i + 1]); exit(0) }

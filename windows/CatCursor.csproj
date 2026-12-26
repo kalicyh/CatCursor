@@ -15,7 +15,7 @@
     <DebugType>none</DebugType>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon Condition="Exists('cat.ico')">cat.ico</ApplicationIcon>
-    <Version>2.0.0</Version>
+    <Version>2.1.0</Version>
     <Product>CatCursor Studio</Product>
     <AssemblyTitle>CatCursor Studio</AssemblyTitle>
     <Company>brocketdesign</Company>
@@ -24,6 +24,7 @@
   <ItemGroup>
     <Reference Include="System.Web.Extensions" />
     <Reference Include="WindowsFormsIntegration" />
+    <EmbeddedResource Include="..\Languages\*.json" LogicalName="lang.%(Filename)%(Extension)" WithCulture="false" />
     <EmbeddedResource Include="sparks.hlsl" LogicalName="sparks.hlsl" />
     <EmbeddedResource Include="cat.hlsl" LogicalName="cat.hlsl" />
     <EmbeddedResource Include="..\Sounds\*.wav" LogicalName="%(Filename)%(Extension)" />

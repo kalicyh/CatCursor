@@ -5,17 +5,7 @@ import QuartzCore
 enum Power: String, Codable, CaseIterable, Identifiable {
     case none, lightning, fire, ice, quake, shadow, stars
     var id: String { rawValue }
-    var label: String {
-        switch self {
-        case .none: return "无 · None"
-        case .lightning: return "闪电 · Lightning"
-        case .fire: return "火焰 · Fire"
-        case .ice: return "冰雪 · Ice"
-        case .quake: return "地震 · Earthquake"
-        case .shadow: return "暗影 · Shadow"
-        case .stars: return "星尘 · Stardust"
-        }
-    }
+    var label: String { L("power.\(self)") }
 }
 
 /// One glowing or solid thing: a line between two points with a radius at each end.

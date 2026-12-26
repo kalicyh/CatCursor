@@ -39,7 +39,7 @@ func wrapAngle(_ a: Float) -> Float { var x = a.truncatingRemainder(dividingBy: 
 enum Act: String, CaseIterable, Identifiable {
     case idle, walk, run, sit, loading, lieDown, sleep, wake
     case leftPaw, rightPaw, bothPaws, drag, fall, purr, stretch, meow
-    case roll, scrollStretch, dig, shakeGently, shakeHard
+    case roll, scrollStretch, dig, shakeGently, shakeHard, play
 
     var id: String { rawValue }
 
@@ -56,57 +56,8 @@ enum Act: String, CaseIterable, Identifiable {
         .leftPaw, .bothPaws, .meow, .purr, .dig, .shakeHard
     ]
 
-    var label: String {
-        switch self {
-        case .idle: return "待机 · Idle"
-        case .walk: return "散步 · Walk"
-        case .run: return "奔跑 · Run"
-        case .sit: return "坐姿 · Sit"
-        case .loading: return "等待 · Loading"
-        case .lieDown: return "趴卧 · Lie down"
-        case .sleep: return "睡觉 · Sleep"
-        case .wake: return "醒来 · Wake up"
-        case .leftPaw: return "左爪 · Left paw"
-        case .rightPaw: return "右爪 · Right paw"
-        case .bothPaws: return "双爪 · Both paws"
-        case .drag: return "拖拽 · Drag"
-        case .fall: return "旋转摔倒 · Spin & fall"
-        case .purr: return "呼噜转圈 · Purr & turn"
-        case .stretch: return "伸懒腰 · Stretch"
-        case .meow: return "叫声 · Voice"
-        case .roll: return "翻滚 · Roll"
-        case .scrollStretch: return "滚轮拉长 · Scroll stretch"
-        case .dig: return "刨地嗅探 · Dig/sniff"
-        case .shakeGently: return "轻摇 · Shake gently"
-        case .shakeHard: return "剧烈摇晕 · Shake hard"
-        }
-    }
-
-    var shortLabel: String {
-        switch self {
-        case .idle: return "待机"
-        case .walk: return "散步"
-        case .run: return "奔跑"
-        case .sit: return "坐姿"
-        case .loading: return "等待"
-        case .lieDown: return "趴卧"
-        case .sleep: return "睡觉"
-        case .wake: return "醒来"
-        case .leftPaw: return "左爪"
-        case .rightPaw: return "右爪"
-        case .bothPaws: return "双爪"
-        case .drag: return "拖拽"
-        case .fall: return "摔倒"
-        case .purr: return "呼噜"
-        case .stretch: return "伸懒腰"
-        case .meow: return "叫声"
-        case .roll: return "翻滚"
-        case .scrollStretch: return "拉长"
-        case .dig: return "刨地"
-        case .shakeGently: return "轻摇"
-        case .shakeHard: return "摇晕"
-        }
-    }
+    var label: String { L("move.\(rawValue)") }
+    var shortLabel: String { label }
 
     /// Length of one play; nil = lasts as long as the situation does.
     var duration: Float? {
@@ -272,6 +223,8 @@ final class Animator {
     }
     private var blinkAt: Float = 2, twitchAt: Float = 3
 
+    var toys = Plaything.yarn
+    private(set) var toy = Plaything.yarn, toyTime: Float = 0, toyShow: Float = 0
     var finished: Bool { act.duration.map { t >= $0 } ?? false }
 
     func play(_ a: Act, restart: Bool = false) {
@@ -287,13 +240,14 @@ final class Animator {
         }
         act = a; t = 0
         if a == .roll { rollAngle = 0 }
+        if a == .play { toy = toys.pick }
     }
     func snap() { pose = target(); motion = Pose.still }
     /// The pose the animator is aiming for, before the springs smooth it out.
     /// The measurement uses this, because the smoothing is a property of the
     /// transition rather than of the gait.
     var goalPose: Pose { target() }
-    func seek(_ x: Float) { t = x; time = x; cycles = x * gait; phase = frac(cycles); rollAngle = x * rollSpeed; wind = capeLift; snap() }
+    func seek(_ x: Float) { t = x; toyTime = x; toyShow = act == .play ? 1 : 0; time = x; cycles = x * gait; phase = frac(cycles); rollAngle = x * rollSpeed; wind = capeLift; snap() }
 
     func step(_ dt: Float) {
         time += dt
@@ -301,6 +255,8 @@ final class Animator {
         let d = act.duration
         if held, act == .leftPaw || act == .rightPaw || act == .bothPaws, t > 0.16 { t = 0.16 } else { t += dt }
         if let d, t > d { t = d }
+        if act == .play { toyTime = t }
+        toyShow += ((act == .play ? 1 : 0) - toyShow) * (1 - exp(-(act == .play ? 9 : 16) * dt))
         // The step rate has to match the stride the feet actually take, so the
         // body and the feet stay in step. A fast animal takes more steps, not
         // longer ones: the stride stays within what the leg can reach, and
@@ -328,6 +284,7 @@ final class Animator {
         case .leftPaw, .rightPaw, .bothPaws, .dig: rate = 46
         case .walk, .run, .drag, .roll, .shakeGently, .shakeHard: rate = 34
         case .sleep, .sit, .lieDown, .loading: rate = 11
+        case .play: rate = 24
         default: rate = 19
         }
         if act != .roll, abs(pose.rollY) > .pi { pose.rollY = wrapAngle(pose.rollY); motion.rollY = 0 }
@@ -345,6 +302,7 @@ final class Animator {
         case .sleep: return t > 0.8 ? .closed : .open
         case .purr, .meow, .shakeGently: return .happy
         case .fall, .shakeHard: return .dizzy
+        case .play: return toy.happy(t) ? .happy : .open
         case .wake: return t < 0.55 ? .closed : .open
         case .stretch: return t > 0.35 && t < 0.95 ? .closed : .open
         default: return .open
@@ -443,6 +401,24 @@ final class Animator {
     private func groundDrift() -> Float { drift }
 
     private func target() -> Pose {
+        // Keep the species' own joints for swimmers, birds and other non-feline rigs.
+        var p = bodyPose()
+        guard act == .play else { return p }
+        if isFish || isShark || isDolphin || isSeal || isTurtle || isCrab || isBird || isFrog || isGiraffe {
+            let spot = toy.spot(t).p
+            p.headYaw += spot.y * 0.022
+            p.headPitch += (spot.z - p.head.z) * 0.006
+            p.head.x += 3 * sin(t * 6)
+            p.lift += max(0, spot.z - 26) * 0.25
+        } else {
+            toy.pose(&p, t)
+        }
+        if time > blinkAt { p.eyeOpen = 0 }
+        if time > twitchAt { p.earBack += 0.3 }
+        return p
+    }
+
+    private func bodyPose() -> Pose {
         if isFish || isShark || isDolphin { return fishTarget() }
         if isSeal { return sealTarget() }
         if isTurtle { return turtleTarget() }
@@ -460,6 +436,7 @@ final class Animator {
             p.tailUp += sin(time * 1.7) * 0.14; p.tailCurl += sin(time * 1.7 - 0.9) * 0.1; p.tailSide = sin(time * 1.1) * 0.3
         case .walk: walk(&p)
         case .run: run(&p)
+        case .play: break
         case .sit: sit(&p)
         case .loading:
             sit(&p)
