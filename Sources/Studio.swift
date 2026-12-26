@@ -331,8 +331,11 @@ struct PlaygroundSandboxView: NSViewRepresentable {
             let k: CGFloat = max(0.55, min(1.05, CGFloat(model.size) / 96.0))
             follower.size = k
             follower.allowSleep = model.naps
+            let style = model.current
+            follower.anim.configure(style.animal)
 
             if now < manualActUntil {
+                follower.anim.speed = 0
                 follower.anim.gait = follower.anim.act == .run ? 2.6 : 1.5
                 follower.anim.step(Float(dt))
             } else {
@@ -355,7 +358,6 @@ struct PlaygroundSandboxView: NSViewRepresentable {
             let sz = CGSize(width: CGFloat(canvasW) * k, height: CGFloat(canvasH) * k)
             let origin = CGPoint(x: follower.pos.x - CGFloat(originU.x) * k, y: follower.pos.y - CGFloat(originU.y) * k)
             cat.frame = CGRect(origin: origin, size: sz)
-            let style = model.current
             sparks.frame = bounds
             sparks.preview(dt, style, follower.anim, feet: follower.pos, k: k, cue: cue, inPlace: now < manualActUntil)
             cat.render(follower.anim, style, bones: model.showBones)
@@ -508,10 +510,12 @@ struct StageView: NSViewRepresentable {
         @objc func tick(_ l: CADisplayLink) {
             guard let w = window, w.isVisible, !w.isMiniaturized, !isHiddenOrHasHiddenAncestor else { return }
             let dt = last == 0 ? 1 / 60.0 : min(0.05, l.timestamp - last); last = l.timestamp
+            let style = model.current
+            stage.anim.configure(style.animal)
             stage.anim.gait = stage.gait
             if stage.anim.finished { stage.anim.play(stage.act, restart: true); stage.cue = stage.act }
             stage.anim.step(Float(dt))
-            let style = model.current, k = bounds.width / CGFloat(canvasW)
+            let k = bounds.width / CGFloat(canvasW)
             let feet = CGPoint(x: CGFloat(originU.x) * k, y: CGFloat(originU.y) * k)
             sparks.preview(dt, style, stage.anim, feet: feet, k: k, cue: stage.cue, inPlace: true)
             stage.cue = nil
@@ -527,47 +531,53 @@ struct WorkshopTab: View {
     @StateObject var stage = Stage()
     @State private var subTab = 0
     @State private var confirmDelete: Style?
+    @State private var search = ""
+    /// The gallery group filter; nil means every group.
+    @State private var group: AnimalGroup?
 
     var body: some View {
         VStack(spacing: 10) {
-            HStack(alignment: .top, spacing: 16) {
-                VStack(spacing: 10) {
-                    ZStack(alignment: .bottomTrailing) {
-                        ZStack {
-                            Ellipse().fill(Color.black.opacity(0.055)).frame(width: 300, height: 120).offset(y: 72)
-                            StageView(stage: stage, model: model).frame(width: 420, height: 380).offset(y: -18)
-                        }.frame(maxWidth: .infinity).frame(height: 310).clipped()
-                        HStack(spacing: 6) {
-                            Text("拖拽旋转朝向").font(.system(size: 11)).foregroundStyle(.secondary)
-                            Button("显示骨骼") { stage.bones.toggle() }.buttonStyle(Pill(on: stage.bones)).disabled(model.current.animal == .picture)
+            GeometryReader { bounds in
+                let previewHeight = max(160, min(310, bounds.size.height - 74))
+                HStack(alignment: .top, spacing: 16) {
+                    VStack(spacing: 10) {
+                        ZStack(alignment: .bottomTrailing) {
+                            ZStack {
+                                Ellipse().fill(Color.black.opacity(0.055)).frame(width: 300, height: 120).offset(y: 72)
+                                StageView(stage: stage, model: model).frame(width: 420, height: 380).offset(y: -18).scaleEffect(min(1, previewHeight / 310))
+                            }.frame(maxWidth: .infinity).frame(height: previewHeight).clipped()
+                            HStack(spacing: 6) {
+                                Text("拖拽旋转朝向").font(.system(size: 11)).foregroundStyle(.secondary)
+                                Button("显示骨骼") { stage.bones.toggle() }.buttonStyle(Pill(on: stage.bones)).disabled(model.current.animal == .picture)
+                            }
                         }
-                    }
-                    Flow {
-                        ForEach(Act.quickBar) { a in
-                            Button(a.shortLabel) { stage.play(a); model.sound(a) }.buttonStyle(Pill(on: stage.act == a))
+                        Flow {
+                            ForEach(Act.quickBar) { a in
+                                Button(a.shortLabel) { stage.play(a); model.sound(a) }.buttonStyle(Pill(on: stage.act == a))
+                            }
                         }
-                    }
-                }.frame(maxWidth: .infinity)
+                    }.frame(maxWidth: .infinity)
 
-                VStack(spacing: 10) {
-                    Picker("", selection: $subTab) {
-                        Text("捏脸外观 · Style").tag(0)
-                        Text("光标行为 · Cursor").tag(1)
-                    }.pickerStyle(.segmented).labelsHidden()
-                    ScrollView {
-                        Group {
-                            if subTab == 0 { StyleEditor(model: model).disabled(!model.canEditStyles) }
-                            else { CursorSettings(model: model) }
-                        }.padding(14)
-                    }
-                    .background(RoundedRectangle(cornerRadius: 14).fill(cardBg))
-                }.frame(width: 330)
+                    VStack(spacing: 10) {
+                        Picker("", selection: $subTab) {
+                            Text("捏脸外观 · Style").tag(0)
+                            Text("光标行为 · Cursor").tag(1)
+                        }.pickerStyle(.segmented).labelsHidden()
+                        ScrollView {
+                            Group {
+                                if subTab == 0 { StyleEditor(model: model).disabled(!model.canEditStyles) }
+                                else { CursorSettings(model: model) }
+                            }.padding(14)
+                        }
+                        .background(RoundedRectangle(cornerRadius: 14).fill(cardBg))
+                    }.frame(width: 330)
+                }.frame(height: bounds.size.height, alignment: .top)
             }
 
             if let warning = model.styleWarning {
                 Text(warning).font(.system(size: 12)).foregroundStyle(.red)
             }
-            gallery
+            gallery.layoutPriority(1)
         }
         .padding(16)
         .background(pageBg)
@@ -577,7 +587,7 @@ struct WorkshopTab: View {
     }
 
     private var gallery: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Text("\(Style.builtins.count) 个内置预设（含超级英雄）与自定义角色，点选即可应用到桌面").font(.system(size: 12.5, weight: .bold))
                 Spacer()
@@ -585,23 +595,77 @@ struct WorkshopTab: View {
                 Button("复制当前角色") { model.duplicate() }.buttonStyle(Pill()).disabled(!model.canEditStyles)
                 if !model.current.isBuiltin { Button("删除") { confirmDelete = model.current }.buttonStyle(Pill()) }
             }
-            ScrollViewReader { sc in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(model.custom.reversed() + Style.builtins) { s in
-                            Button { model.selected = s.id } label: {
-                                VStack(spacing: 2) {
-                                    Image(nsImage: Thumbs.image(s)).frame(width: 78, height: 68)
-                                    Text(s.shortName).font(.system(size: 11, weight: s.id == model.selected ? .bold : .regular)).lineLimit(1).frame(width: 78)
-                                }.padding(.vertical, 5).padding(.horizontal, 4)
-                                .background(RoundedRectangle(cornerRadius: 12).fill(s.id == model.selected ? gold.opacity(0.45) : cardBg)).contentShape(Rectangle())
-                            }.buttonStyle(.plain).id(s.id)
-                        }
-                    }.padding(.bottom, 4)
-                }
-                .onAppear { sc.scrollTo(model.selected, anchor: .center) }
-                .onChange(of: model.selected) { _, n in withAnimation { sc.scrollTo(n, anchor: .center) } }
+            HStack(spacing: 6) {
+                Image(nsImage: NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: "") ?? NSImage())
+                    .resizable().frame(width: 13, height: 13).foregroundStyle(.secondary)
+                TextField("搜索角色名称…", text: $search)
+                    .textFieldStyle(.plain)
+                    .frame(height: 24)
+                if !search.isEmpty { Button("清除") { search = "" }.buttonStyle(Pill()) }
             }
+            .padding(.horizontal, 8).padding(.vertical, 2)
+            .background(RoundedRectangle(cornerRadius: 8).fill(cardBg))
+
+            // Group filters. The counts keep the tabs honest about what is inside.
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 5) {
+                    Button { group = nil } label: {
+                        Text("全部 \(galleryItems.count)").font(.system(size: 11.5, weight: group == nil ? .bold : .medium))
+                            .padding(.horizontal, 9).frame(height: 24)
+                            .background(Capsule().fill(group == nil ? gold : cardBg))
+                    }.buttonStyle(.plain)
+                    ForEach(AnimalGroup.allCases) { g in
+                        let n = galleryItems.filter { $0.group == g }.count
+                        if n > 0 {
+                            Button { group = g } label: {
+                                Text("\(g.shortLabel) \(n)").font(.system(size: 11.5, weight: group == g ? .bold : .medium))
+                                    .padding(.horizontal, 9).frame(height: 24)
+                                    .background(Capsule().fill(group == g ? gold : cardBg))
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+
+            // The grid: a fixed column count, so every character gets the same cell
+            // and the whole set can be scanned at a glance.
+            let items = filteredItems
+            if items.isEmpty {
+                Text("没有匹配「\(search)」的角色").font(.system(size: 12)).foregroundStyle(.secondary).padding(.vertical, 12)
+            } else {
+                ScrollViewReader { sc in
+                    ScrollView {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 7), spacing: 6) {
+                            ForEach(items) { s in
+                                Button { model.selected = s.id } label: {
+                                    VStack(spacing: 2) {
+                                        Image(nsImage: Thumbs.image(s)).resizable().scaledToFit().frame(width: 66, height: 58)
+                                        Text(s.shortName).font(.system(size: 10, weight: s.id == model.selected ? .bold : .regular)).lineLimit(1).frame(width: 66)
+                                    }.padding(.vertical, 4).padding(.horizontal, 3)
+                                    .background(RoundedRectangle(cornerRadius: 10).fill(s.id == model.selected ? gold.opacity(0.45) : cardBg)).contentShape(Rectangle())
+                                }.buttonStyle(.plain).id(s.id)
+                            }
+                        }.padding(.bottom, 4)
+                    }
+                    .frame(minHeight: 96, idealHeight: 178, maxHeight: 178)
+                    .onAppear { sc.scrollTo(model.selected, anchor: .top) }
+                    .onChange(of: model.selected) { _, n in withAnimation { sc.scrollTo(n, anchor: .top) } }
+                }
+            }
+        }
+    }
+
+    /// The styles shown in the gallery: the user's own first, then the built-ins.
+    private var galleryItems: [Style] { model.custom.reversed() + Style.builtins }
+
+    /// The gallery items after the search box and the group filter.
+    private var filteredItems: [Style] {
+        let q = search.trimmingCharacters(in: .whitespaces).lowercased()
+        return galleryItems.filter { s in
+            if let g = group, s.group != g { return false }
+            guard !q.isEmpty else { return true }
+            return s.shortName.lowercased().contains(q) || s.name.lowercased().contains(q)
+                || s.animal.label.lowercased().contains(q) || s.animal.rawValue.lowercased().contains(q)
         }
     }
 }
@@ -622,7 +686,9 @@ struct StyleEditor: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack { Text("名称"); TextField("角色名", text: bind(\.name)).textFieldStyle(.roundedBorder) }
             if s.isBuiltin { Text("修改任意参数将自动创建你的专属副本并实时应用。").font(.system(size: 11)).foregroundStyle(.secondary) }
-            Picker("物种", selection: Binding(get: { s.animal }, set: { a in model.edit { let old = $0.animal; if $0.word == old.word { $0.word = a.word }; $0.animal = a; if a == .fox { $0.fluff = 2.4 } else if old == .fox { $0.fluff = 1 }; $0.tailKind = .auto; $0.crest = .auto; if a == .panda { $0.pattern = .panda } else if a == .redpanda { $0.pattern = .redpanda } else if a.isDino || a == .shark || a == .dolphin || a == .turtle { $0.pattern = .belly } else if a == .seal || a == .owl { $0.pattern = .spots; $0.nose = (a == .seal) } else if a == .corgi || a == .penguin { $0.pattern = .tuxedo; $0.nose = (a == .corgi) } else if a == .capybara { $0.pattern = .solid; $0.nose = true } else if a.isGiraffe { $0.pattern = .giraffe; $0.nose = false } else if a == .crab { $0.pattern = .solid; $0.nose = false } else if a == .frog { $0.pattern = .belly; $0.nose = false } else if a == .squirrel { $0.pattern = .solid; $0.nose = true } else if a == .pig { $0.pattern = .patches; $0.nose = true } else if a == .hedgehog { $0.pattern = .solid; $0.nose = true } else if a.isFish { $0.pattern = .scales } else if a.isBird { $0.pattern = .feather } else if old.isPanda || old.isDino || old.isOcean || old.isBird { $0.pattern = .solid } } })) {
+            Picker("物种", selection: Binding(get: { s.animal }, set: { animal in
+                model.edit { $0.changeAnimal(to: animal) }
+            })) {
                 ForEach(Animal.allCases) { Text($0.label).tag($0) }
             }
             if pic {
@@ -736,8 +802,19 @@ struct CursorSettings: View {
     @ObservedObject var model: Model
     var body: some View {
         VStack(alignment: .leading, spacing: 11) {
-            HStack { Text("尺寸").frame(width: 56, alignment: .leading); Slider(value: $model.size, in: 36...150) }
-            HStack { Text("透明度").frame(width: 56, alignment: .leading); Slider(value: $model.opacity, in: 0.3...1) }
+            HStack { Text("宠物尺寸").frame(width: 72, alignment: .leading); Slider(value: $model.size, in: 36...150) }
+            HStack { Text("宠物透明度").frame(width: 72, alignment: .leading); Slider(value: $model.opacity, in: 0.3...1) }
+            Divider()
+            Text("原始鼠标指针").font(.system(size: 12.5, weight: .bold))
+            HStack { Text("系统指针大小").frame(width: 72, alignment: .leading); Slider(value: $model.pointerSize, in: 1...2.65) }.disabled(model.followSystemPointer)
+            HStack(spacing: 5) {
+                ForEach(SystemPointerSize.steps, id: \.value) { s in
+                    Button(s.label) { model.pointerSize = s.value }.buttonStyle(Pill(on: abs(model.pointerSize - s.value) < 0.02))
+                }
+            }.disabled(model.followSystemPointer)
+            Toggle("跟随系统指针大小", isOn: $model.followSystemPointer)
+            Text("指针大小是 macOS 的系统设置，此处修改会同步到「系统设置 › 辅助功能 › 显示器」；关闭「隐藏系统默认箭头」后即可看到效果。")
+                .font(.system(size: 11)).foregroundStyle(.secondary)
             Divider()
             Toggle("隐藏系统默认箭头", isOn: $model.hidePointer)
             Toggle("点击位置显示圆点", isOn: $model.showDot).disabled(!model.hidePointer)
@@ -794,6 +871,8 @@ struct MechanismStageView: NSViewRepresentable {
             guard let w = window, w.isVisible, !w.isMiniaturized, !isHiddenOrHasHiddenAncestor else { return }
             let dt = last == 0 ? 1 / 60.0 : min(0.05, l.timestamp - last); last = l.timestamp
             let act = state.mechAct
+            let style = model.current
+            anim.configure(style.animal)
             let dur = act.cycleDuration
             if act != lastAct || anim.act != act {
                 lastAct = act
@@ -813,7 +892,6 @@ struct MechanismStageView: NSViewRepresentable {
                 playingT = dur * Float(state.mechFrame) / 24.0
                 anim.seek(playingT)
             }
-            let style = model.current
             let frame = powers.sample(style, act: act, heading: anim.heading, t: playingT)
             sparks.show(frame, CGRect(x: 0, y: 0, width: CGFloat(canvasW), height: CGFloat(canvasH)))
             cat.render(anim, style, bones: state.mechBones)

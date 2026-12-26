@@ -34,20 +34,7 @@ final class CatView: NSView {
         guard bounds.width > 4 else { return }
         CATransaction.begin(); CATransaction.setDisableActions(true); defer { CATransaction.commit() }
         arrange()
-        a.isFish = s.animal.isFish
-        a.isShark = s.animal.isShark
-        a.isDolphin = s.animal == .dolphin
-        a.isSeal = s.animal.isSeal
-        a.isTurtle = s.animal == .turtle
-        a.isBird = s.animal.isBird
-        a.birdIsGoose = s.animal == .goose
-        a.birdIsPenguin = s.animal == .penguin
-        a.birdIsOwl = s.animal == .owl
-        a.isCrab = s.animal.isCrab
-        a.isFrog = s.animal.isFrog
-        a.isSquirrel = s.animal.isSquirrel
-        a.isGiraffe = s.animal.isGiraffe
-        let f = buildRig(a.pose, style: s, heading: a.heading + a.spin, eyes: a.eyes, spinner: a.act == .loading ? frac(a.time * 1.1) : -1, time: a.time, bones: bones && s.animal != .picture, wind: a.wind)
+        let f = buildRig(a.pose, style: s, heading: a.heading + a.spin, eyes: a.eyes, spinner: a.act == .loading ? frac(a.time * 1.1) : -1, time: a.time, bones: bones && s.animal != .picture, wind: a.wind, speed: a.speed, gait: a.gait, phase: a.phase)
         let pic = s.animal == .picture
         metal.isHidden = pic; sticker.isHidden = !pic; stickerShadow.isHidden = !pic
         if pic { drawSticker(a, s) } else { Renderer.shared.draw(f, in: metal) }

@@ -56,7 +56,25 @@ enum SelfTest {
         let heroes = Style.builtins.filter { $0.power != .none }
         let expected: [String: Power] = ["voltpaw": .lightning, "emberfox": .fire, "frostbun": .ice,
                                          "bouldor": .quake, "duskclaw": .shadow, "novahound": .stars]
-        check("42 distinct presets", Style.builtins.count == 42 && Set(Style.builtins.map(\.id)).count == 42)
+        check("Metal primitive layout", MemoryLayout<Prim>.stride == 96 && MemoryLayout<Uniforms>.stride == 304)
+        let profiles = Animal.allCases.filter { !$0.isBespoke }
+        check("catalogue presets, profiles and voices", profiles.count == 50 && Sounds.names.count == 84
+              && Set(profiles.map(\.rawValue)) == Set(SpeciesData.profiles.keys)
+              && Set(Catalog.animals) == Set(SpeciesData.profiles.keys)
+              && Set(Catalog.words.keys) == Set(Catalog.animals)
+              && profiles.allSatisfy { animal in Style.builtins.contains { $0.animal == animal } })
+        check("hero gallery group", heroes.count == Style.builtins.filter { $0.group == .heroes }.count)
+        var edited = Style.builtins[0]
+        edited.changeAnimal(to: .cow)
+        check("changing species selects the catalogue coat", edited.pattern == .patches && edited.resolvedTail == .classic)
+        edited.pattern = .hood
+        edited.changeAnimal(to: .panda)
+        check("changing species preserves hero suits", edited.pattern == .hood)
+        let switched = Animator()
+        switched.configure(.jellyfish)
+        switched.configure(.cat)
+        check("switching back clears the catalogue gait", switched.goalPose.head == Animator().goalPose.head)
+        check("92 distinct presets", Style.builtins.count == 92 && Set(Style.builtins.map(\.id)).count == 92)
         check("menu bar portraits are centered and unclipped", Style.builtins.filter { $0.animal != .picture }.allSatisfy { s in
             let (frame, crop) = Still.portrait(s)
             let ends = frame.prims.flatMap { [$0.a, $0.b] }

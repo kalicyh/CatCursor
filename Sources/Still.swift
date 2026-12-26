@@ -7,19 +7,7 @@ enum Still {
         let w = Int(crop.width * scale), h = Int(crop.height * scale)
         guard let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         let a = Animator(); a.heading = heading
-        a.isFish = s.animal.isFish
-        a.isShark = s.animal.isShark
-        a.isDolphin = s.animal == .dolphin
-        a.isSeal = s.animal.isSeal
-        a.isTurtle = s.animal == .turtle
-        a.isBird = s.animal.isBird
-        a.birdIsGoose = s.animal == .goose
-        a.birdIsPenguin = s.animal == .penguin
-        a.birdIsOwl = s.animal == .owl
-        a.isCrab = s.animal.isCrab
-        a.isFrog = s.animal.isFrog
-        a.isSquirrel = s.animal.isSquirrel
-        a.isGiraffe = s.animal.isGiraffe
+        a.configure(s.animal)
         if act == .walk { a.gait = 1.6 } else if act == .run { a.gait = 2.6 }
         a.play(act); a.seek(t)
         c.scaleBy(x: scale, y: scale); c.translateBy(x: -crop.minX, y: -crop.minY)
@@ -29,7 +17,7 @@ enum Still {
             return c.makeImage()
         }
         var p = a.pose; tweak?(&p)
-        let f = buildRig(p, style: s, heading: heading + a.spin, eyes: a.eyes, spinner: act == .loading ? frac(t) : -1, time: t, shadow: shadow, bones: bones, wind: a.wind)
+        let f = buildRig(p, style: s, heading: heading + a.spin, eyes: a.eyes, spinner: act == .loading ? frac(t) : -1, time: t, shadow: shadow, bones: bones, wind: a.wind, speed: a.speed, gait: a.gait, phase: a.phase)
         if !sparks.isEmpty, let g = SparkRenderer.shared.image(sparks, crop, scale: scale) { c.draw(g, in: crop) }
         if let g = Renderer.shared.image(f, crop: crop, scale: scale) { c.draw(g, in: crop) }
         Effects.draw(c, a, f, s, bones: bones)
@@ -128,7 +116,11 @@ enum Still {
     /// Debug picture of one built-in character, large and centred (--char id out.png).
     static func char(_ id: String, _ path: String) {
         guard let s = Style.builtins.first(where: { $0.id == id }) else { print("no such character: \(id)"); return }
-        if let i = image(s, act: .idle, t: 0.3, heading: -2.3, scale: 2, crop: CGRect(x: 20, y: 4, width: 200, height: 212)) { png(i, path) }
+        guard let i = image(s, act: .idle, t: 0.3, heading: -2.3, scale: 2, crop: CGRect(x: 20, y: 4, width: 200, height: 212)) else {
+            print("render failed for \(id)"); return
+        }
+        png(i, path)
+        print("wrote \(path)")
     }
 
     /// Debug contact sheet of every built-in character, four views each (--chars out.png).
@@ -162,7 +154,7 @@ enum Still {
                 }
                 let view = CGRect(x: 0, y: 0, width: 520, height: 260), o = CGPoint(x: CGFloat(col) * 520, y: y0)
                 if let g = SparkRenderer.shared.image(p.sparks(s, k: k), view, scale: 1) { c.draw(g, in: view.offsetBy(dx: o.x, dy: o.y)) }
-                let a = f.anim, r = buildRig(a.pose, style: s, heading: a.heading, eyes: a.eyes, spinner: -1, time: a.time, wind: a.wind), box = CGRect(x: 0, y: 0, width: 240, height: 220)
+                let a = f.anim, r = buildRig(a.pose, style: s, heading: a.heading, eyes: a.eyes, spinner: -1, time: a.time, wind: a.wind, speed: a.speed, gait: a.gait, phase: a.phase), box = CGRect(x: 0, y: 0, width: 240, height: 220)
                 if let g = Renderer.shared.image(r, crop: box, scale: k) { c.draw(g, in: CGRect(x: o.x + f.pos.x - 120 * k, y: o.y + f.pos.y - 58 * k, width: 240 * k, height: 220 * k)) }
             }
         }

@@ -13,6 +13,14 @@ struct Prim {               // one rounded bone, already projected to the screen
     var up: SIMD4<Float>    // "back of the cat" direction in view space, w = blend softness
     var info: SIMD4<Float>  // part, t0, t1, which ear (1 or -1)
     var bb: SIMD4<Float>    // screen-space bounds x0,y0,x1,y1, used to reject pixels early
+    // Invert the camera's Y/Z rotation for gait measurements. The six float4s
+    // above must stay contiguous to match the Metal buffer's 96-byte stride.
+    var ground: Float {
+        func height(_ v: SIMD4<Float>) -> Float {
+            ((v.y - originU.y) * camC + v.z * camS) / (camC * camC + camS * camS)
+        }
+        return min(height(a), height(b))
+    }
 }
 struct Uniforms {
     var view = SIMD4<Float>()       // px per unit, height px, prim count, time
@@ -39,7 +47,7 @@ struct RigFrame {
 
 func projectGround(_ x: Float, _ y: Float) -> V2 { V2(x, y * camS) }
 
-func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spinner: Float, time: Float, shadow: Float = 1, bones: Bool = false, wind: Float = 0, portrait: Bool = false) -> RigFrame {
+func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spinner: Float, time: Float, shadow: Float = 1, bones: Bool = false, wind: Float = 0, portrait: Bool = false, speed: Float = 0, gait: Float = 1.3, phase: Float = 0) -> RigFrame {
     var out = RigFrame()
     // The bone chains are only needed for the "Show Bones" overlay, so they are not
     // computed at all in the normal render path.
@@ -87,15 +95,152 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
     let axis = simd_normalize(pose.chest - pose.hip)
     let dorsal = simd_normalize(V3(-axis.z, 0, axis.x) + V3(0, 0, 0.001))
     let hr = pose.hipR * s.chub, cr = pose.chestR * s.chub
-    add(pose.hip, hr, pose.chest, cr, .body, k: 0, up: dorsal)
 
     // Head frame
     let cyaw = cos(pose.headYaw), syaw = sin(pose.headYaw), cp = cos(pose.headPitch), sp = sin(pose.headPitch), cr2 = cos(pose.headRoll), sr = sin(pose.headRoll)
     let F = V3(cyaw * cp, syaw * cp, sp), L0 = V3(-syaw, cyaw, 0), U0 = simd_cross(F, L0)
     let L = L0 * cr2 + U0 * sr, U = U0 * cr2 - L0 * sr
-    let hs = s.head * 1.1
+    let hs = s.head * (s.animal.isBespoke ? 1 : s.animal.profile.headSize) * 1.1
     func H(_ f: Float, _ l: Float, _ u: Float) -> V3 { pose.head + (F * f + L * l + U * u) * hs }
     let neckEnd = simd_mix(pose.chest, pose.head, V3(repeating: 0.6))
+    let crest = s.resolvedCrest
+    func addDetails(_ tailPts: [(p: V3, r: Float, t: Float)]) {
+        // Crests:锯齿背刺, stegosaur plates, triceratops frill and horns.
+        if crest != .none && (!portrait || crest == .frill) {
+            let sideAxis = V3(0, 1, 0)
+            func backAt(_ t: Float) -> (p: V3, up: V3, r: Float) {
+                let c = simd_mix(pose.hip, pose.chest, V3(repeating: t))
+                let r = mix(hr, cr, t)
+                return (c + dorsal * r * 0.86, dorsal, r)
+            }
+            switch crest {
+            case .spikes:
+                let small = s.animal == .pinkdino
+                let count = 7
+                for i in 0..<count {
+                    let t = 0.02 + Float(i) / Float(count - 1) * 0.98
+                    let b = backAt(t)
+                    let h: Float = (small ? 6.5 : 9.5) * (0.75 + 0.25 * sin(.pi * t))
+                    let base = b.p - b.up * 1.5
+                    add(base, (small ? 3.0 : 3.8), base + b.up * h - axis * h * 0.35, 0.5, .spike, k: 0.6, up: sideAxis)
+                }
+                // Spikes continue down the tail.
+                for i in stride(from: 2, to: tailPts.count - 1, by: 2) {
+                    let tp0 = tailPts[i]
+                    let h: Float = (small ? 5.5 : 8) * (1 - tp0.t * 0.7)
+                    let base = tp0.p + V3(0, 0, tp0.r * 0.8)
+                    add(base, small ? 2.4 : 3.0, base + V3(-h * 0.3, 0, h), 0.4, .spike, k: 0.5, up: sideAxis)
+                }
+                // Small neck spikes up to the head.
+                for i in 0..<2 {
+                    let c = simd_mix(pose.chest, pose.head, V3(repeating: 0.25 + Float(i) * 0.3))
+                    add(c + dorsal * cr * 0.6, 2.6, c + dorsal * (cr * 0.6 + (small ? 4.5 : 6.5)) - axis * 2, 0.4, .spike, k: 0.5, up: sideAxis)
+                }
+            case .plates:
+                let count = 6
+                for i in 0..<count {
+                    let t = 0.0 + Float(i) / Float(count - 1) * 1.0
+                    let b = backAt(t)
+                    let h: Float = 25 * (0.6 + 0.4 * sin(.pi * (0.15 + 0.8 * t)))
+                    for side in [Float(1), -1] {
+                        let base = b.p - b.up * 2 + sideAxis * side * 3.2 - axis * Float(i % 2) * 1.5
+                        let tip = base + b.up * h - axis * 1.5 + sideAxis * side * 1.2
+                        add(base, 7.0, tip, 1.2, .plate, k: 0.4, up: sideAxis)
+                    }
+                }
+                for i in stride(from: 3, to: tailPts.count - 2, by: 3) {
+                    let q = tailPts[i]
+                    for side in [Float(1), -1] {
+                        let base = q.p + V3(0, side * 2.2, q.r * 0.75)
+                        add(base, 4.6, base + V3(-1, side * 0.6, 13 * (1 - q.t * 0.5)), 0.9, .plate, k: 0.4, up: sideAxis)
+                    }
+                }
+                // Tail-end thagomizer spikes.
+                if let last = tailPts.last {
+                    for side in [Float(1), -1] {
+                        add(last.p, 1.8, last.p + V3(-7, side * 5, 4), 0.4, .spike, k: 0.3, up: sideAxis)
+                    }
+                }
+            case .frill:
+                // Fan-shaped neck shield behind the skull.
+                let root = H(-8, 0, 1)
+                let rays = 11
+                for i in 0..<rays {
+                    let a = -0.22 * .pi + Float(i) / Float(rays - 1) * 1.44 * .pi
+                    let reach: Float = 21 + 7 * sin(Float(i) / Float(rays - 1) * .pi)
+                    let tip = root - F * 6 + L * cos(a) * reach + U * (sin(a) * reach * 0.95 + 3)
+                    add(root, 10, tip, 5.0, .frill, k: 8, up: F)
+                }
+                // Scalloped bumps along the frill rim.
+                for i in 0..<7 {
+                    let a = 0.05 * .pi + Float(i) / 6 * 0.9 * .pi
+                    let reach: Float = 27 + 6 * sin(Float(i) / 6 * .pi)
+                    let tip = root - F * 6 + L * cos(a) * reach + U * (sin(a) * reach * 0.95 + 3)
+                    add(tip, 3.4, tip - F * 0.5, 3.2, .horn, k: 1.5, up: F)
+                }
+                // Two brow horns and one nose horn.
+                for side in [Float(1), -1] {
+                    add(H(4, side * 6.5, 8), 3.8, H(14, side * 9.5, 27), 0.6, .horn, k: 0.5, up: F)
+                }
+                add(H(16, 0, -3), 3.4, H(22, 0, 7), 0.5, .horn, k: 0.5, up: F)
+            default: break
+            }
+        }
+
+        // Portraits have no torso. Anchor the collar just below the chin using the skull radius.
+        let neckBase = portrait ? pose.head - V3(0.3, 0, 1.7) * out.prims[0].a.w : pose.chest
+        let neckScale = portrait ? out.prims[0].a.w / 18 : max(s.chub, hs)
+        switch s.accessory {
+        case .none: break
+        case .collar, .bow:
+            let n = simd_mix(neckBase, pose.head, V3(repeating: 0.42)), f = simd_normalize(pose.head - neckBase)
+            let fw = simd_normalize(V3(f.z, 0, -f.x) + V3(0.001, 0, 0)), r = 12.6 * neckScale
+            var prev = n + fw * r * 0.9
+            for i in 1...10 {
+                let a = Float(i) / 10 * 2 * .pi, q = n + (fw * cos(a) * 0.9 + V3(0, 1, 0) * sin(a)) * r
+                add(prev, 2.6, q, 2.6, .acc, k: 0); prev = q
+            }
+            let c = n + fw * (r + 2.5) - f * 1
+            if s.accessory == .collar { add(c - f * 2.5, 4, c - f * 3, 4, .white, k: 0) }
+            else {
+                for y in [Float(1), -1] { add(c + V3(0, y * 1, 0), 1.6, c + V3(0, y * 8.5, 0) + f * 0.5, 5, .acc, k: 0) }
+                add(c + fw * 2, 2.6, c + fw * 2, 2.5, .white, k: 0)
+            }
+        case .cape:
+            // Three soft strands from the shoulders, close enough to read as one cloth.
+            let back = simd_normalize(pose.hip - pose.chest), n = simd_mix(pose.chest, pose.head, V3(repeating: 0.3))
+            for y in [Float(0), -1, 1] where !portrait {
+                let flap = sin(time * (4 + 13 * wind) + y * 1.3) * (0.6 + 4.4 * wind)
+                let a = n + V3(-3, y * 7, 3), b = simd_mix(pose.chest, pose.hip, V3(repeating: 0.55)) + dorsal * (hr + 1.5 + 5 * wind) + V3(0, y * 9, flap * 0.4)
+                var c = pose.hip + dorsal * (hr + 0.5 + 9 * wind) + back * (6 + 10 * wind) + V3(0, y * 12, flap)
+                var d = c + simd_mix(V3(-5, y * 2, -14), V3(-19, y * 3, 3) + V3(0, 0, -flap * 1.7), V3(repeating: wind))
+                if !rolling { c.z = max(c.z, 7); d.z = max(d.z, 5) }
+                add(a, 5, b, 5.5, .acc, k: 3); add(b, 5.5, c, 6, .acc, k: 3); add(c, 6, d, 5, .acc, k: 3)
+            }
+            let f = simd_normalize(pose.head - neckBase), fw = simd_normalize(V3(f.z, 0, -f.x) + V3(0.001, 0, 0)), r = 12.4 * neckScale, o = simd_mix(neckBase, pose.head, V3(repeating: 0.4))
+            var prev = o + fw * r * 0.9
+            for i in 1...10 { let g = Float(i) / 10 * 2 * .pi, q = o + (fw * cos(g) * 0.9 + V3(0, 1, 0) * sin(g)) * r; add(prev, 2.8, q, 2.8, .acc, k: 0); prev = q }
+        case .santa:
+            let tilt = sin(time * 2) * 2
+            var prev = H(1, 12.5, 14.5)
+            for i in 1...10 { let a = Float(i) / 10 * 2 * .pi, q = H(1 + 10 * -sin(a), 12.5 * cos(a), 14.5); add(prev, 3.6, q, 3.6, .white, k: 0); prev = q }
+            add(H(0, 0, 17), 11.5, H(-5, 4, 33), 5.5, .acc, k: 0)
+            add(H(-5, 4, 33), 5.5, H(-12, 14 + tilt, 34), 2.6, .acc, k: 1)
+            add(H(-13, 18 + tilt, 30), 4.8, H(-13, 18 + tilt, 30.1), 4.8, .white, k: 0)
+        }
+    }
+
+    if !s.animal.isBespoke {
+        let body = buildProfileBody(pose: pose, s: s, prof: s.animal.profile, flat: flat, add: add,
+                                    wantBones: bones, portrait: portrait, speed: speed, gait: gait, phase: phase)
+        if bones { out.bones.append(contentsOf: body.bones) }
+        addDetails(body.tail)
+        finishRig(out: &out, pose: pose, s: s, proj: proj, flat: flat, world: world, H: H, F: F, L: L, U: U, R: body.radius,
+                  viewDir: viewDir, eyes: eyes, spinner: spinner, time: time, shadow: shadow,
+                  tailKind: s.resolvedTail, crest: crest, neckEnd: neckEnd, tailBones: nil)
+        return out
+    }
+    add(pose.hip, hr, pose.chest, cr, .body, k: 0, up: dorsal)
     if s.animal.isBird {
         // Birds: a rooster has a short, feathered neck; a goose has a long, slim S-curved neck
         // that rises from the chest, bows back, then curves forward into the small head.
@@ -360,12 +505,18 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
     }
     if s.animal.isCrab {
         // Eight jointed legs fan out sideways from the carapace, plus two eyestalks.
+        // The legs are drawn from the body rather than from the pose, so they
+        // step themselves: each one gives back the distance the body covers
+        // while it is planted, so it stays over the ground.
+        let drift: Float = speed > 0 ? speed / max(0.2, gait) : 0
         for i in 0..<4 {
             let side: Float = i < 2 ? 1 : -1
             let k = Float(i % 2)
             let root = pose.hip + V3(4 - k * 5, side * (hr * 0.62), 0 + k * 3)
             let knee = root + V3(-4 - k * 3, side * (11 + k * 4), -3)
-            let foot = root + V3(-9 - k * 4, side * (22 + k * 6), 1)
+            // The crab scuttles sideways, so the legs give back sideways travel.
+            let back = drift * frac(phase + k * 0.5 + (side > 0 ? 0 : 0.25))
+            let foot = root + V3(-9 - k * 4, side * (22 + k * 6) - back, 1)
             add(root, 3.6, knee, 2.4, .foreleg, k: 2, t1: 0.5)
             add(knee, 2.4, foot, 1.3, .forelow, k: 1.5, t0: 0.5)
             if out.wantBones { out.bones.append([flat(root), flat(knee), flat(foot)]) }
@@ -804,132 +955,22 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
     // Select by attachment, since beaks and feet, for example, share the same material.
     if portrait { out.prims = Array(out.prims[headStart..<headEnd]) }
 
-    // Crests:锯齿背刺, stegosaur plates, triceratops frill and horns.
-    let crest = s.resolvedCrest
-    if crest != .none && (!portrait || crest == .frill) {
-        let sideAxis = V3(0, 1, 0)
-        func backAt(_ t: Float) -> (p: V3, up: V3, r: Float) {
-            let c = simd_mix(pose.hip, pose.chest, V3(repeating: t))
-            let r = mix(hr, cr, t)
-            return (c + dorsal * r * 0.86, dorsal, r)
-        }
-        switch crest {
-        case .spikes:
-            let small = s.animal == .pinkdino
-            let count = 7
-            for i in 0..<count {
-                let t = 0.02 + Float(i) / Float(count - 1) * 0.98
-                let b = backAt(t)
-                let h: Float = (small ? 6.5 : 9.5) * (0.75 + 0.25 * sin(.pi * t))
-                let base = b.p - b.up * 1.5
-                add(base, (small ? 3.0 : 3.8), base + b.up * h - axis * h * 0.35, 0.5, .spike, k: 0.6, up: sideAxis)
-            }
-            // Spikes continue down the tail.
-            for i in stride(from: 2, to: tailPts.count - 1, by: 2) {
-                let tp0 = tailPts[i]
-                let h: Float = (small ? 5.5 : 8) * (1 - tp0.t * 0.7)
-                let base = tp0.p + V3(0, 0, tp0.r * 0.8)
-                add(base, small ? 2.4 : 3.0, base + V3(-h * 0.3, 0, h), 0.4, .spike, k: 0.5, up: sideAxis)
-            }
-            // Small neck spikes up to the head.
-            for i in 0..<2 {
-                let c = simd_mix(pose.chest, pose.head, V3(repeating: 0.25 + Float(i) * 0.3))
-                add(c + dorsal * cr * 0.6, 2.6, c + dorsal * (cr * 0.6 + (small ? 4.5 : 6.5)) - axis * 2, 0.4, .spike, k: 0.5, up: sideAxis)
-            }
-        case .plates:
-            let count = 6
-            for i in 0..<count {
-                let t = 0.0 + Float(i) / Float(count - 1) * 1.0
-                let b = backAt(t)
-                let h: Float = 25 * (0.6 + 0.4 * sin(.pi * (0.15 + 0.8 * t)))
-                for side in [Float(1), -1] {
-                    let base = b.p - b.up * 2 + sideAxis * side * 3.2 - axis * Float(i % 2) * 1.5
-                    let tip = base + b.up * h - axis * 1.5 + sideAxis * side * 1.2
-                    add(base, 7.0, tip, 1.2, .plate, k: 0.4, up: sideAxis)
-                }
-            }
-            for i in stride(from: 3, to: tailPts.count - 2, by: 3) {
-                let q = tailPts[i]
-                for side in [Float(1), -1] {
-                    let base = q.p + V3(0, side * 2.2, q.r * 0.75)
-                    add(base, 4.6, base + V3(-1, side * 0.6, 13 * (1 - q.t * 0.5)), 0.9, .plate, k: 0.4, up: sideAxis)
-                }
-            }
-            // Tail-end thagomizer spikes.
-            if let last = tailPts.last {
-                for side in [Float(1), -1] {
-                    add(last.p, 1.8, last.p + V3(-7, side * 5, 4), 0.4, .spike, k: 0.3, up: sideAxis)
-                }
-            }
-        case .frill:
-            // Fan-shaped neck shield behind the skull.
-            let root = H(-8, 0, 1)
-            let rays = 11
-            for i in 0..<rays {
-                let a = -0.22 * .pi + Float(i) / Float(rays - 1) * 1.44 * .pi
-                let reach: Float = 21 + 7 * sin(Float(i) / Float(rays - 1) * .pi)
-                let tip = root - F * 6 + L * cos(a) * reach + U * (sin(a) * reach * 0.95 + 3)
-                add(root, 10, tip, 5.0, .frill, k: 8, up: F)
-            }
-            // Scalloped bumps along the frill rim.
-            for i in 0..<7 {
-                let a = 0.05 * .pi + Float(i) / 6 * 0.9 * .pi
-                let reach: Float = 27 + 6 * sin(Float(i) / 6 * .pi)
-                let tip = root - F * 6 + L * cos(a) * reach + U * (sin(a) * reach * 0.95 + 3)
-                add(tip, 3.4, tip - F * 0.5, 3.2, .horn, k: 1.5, up: F)
-            }
-            // Two brow horns and one nose horn.
-            for side in [Float(1), -1] {
-                add(H(4, side * 6.5, 8), 3.8, H(14, side * 9.5, 27), 0.6, .horn, k: 0.5, up: F)
-            }
-            add(H(16, 0, -3), 3.4, H(22, 0, 7), 0.5, .horn, k: 0.5, up: F)
-        default: break
-        }
-    }
-
-    // Portraits have no torso. Anchor the collar just below the chin using the skull radius.
-    let neckBase = portrait ? pose.head - V3(0.3, 0, 1.7) * out.prims[0].a.w : pose.chest
-    let neckScale = portrait ? out.prims[0].a.w / 18 : max(s.chub, hs)
-    switch s.accessory {
-    case .none: break
-    case .collar, .bow:
-        let n = simd_mix(neckBase, pose.head, V3(repeating: 0.42)), f = simd_normalize(pose.head - neckBase)
-        let fw = simd_normalize(V3(f.z, 0, -f.x) + V3(0.001, 0, 0)), r = 12.6 * neckScale
-        var prev = n + fw * r * 0.9
-        for i in 1...10 {
-            let a = Float(i) / 10 * 2 * .pi, q = n + (fw * cos(a) * 0.9 + V3(0, 1, 0) * sin(a)) * r
-            add(prev, 2.6, q, 2.6, .acc, k: 0); prev = q
-        }
-        let c = n + fw * (r + 2.5) - f * 1
-        if s.accessory == .collar { add(c - f * 2.5, 4, c - f * 3, 4, .white, k: 0) }
-        else {
-            for y in [Float(1), -1] { add(c + V3(0, y * 1, 0), 1.6, c + V3(0, y * 8.5, 0) + f * 0.5, 5, .acc, k: 0) }
-            add(c + fw * 2, 2.6, c + fw * 2, 2.5, .white, k: 0)
-        }
-    case .cape:
-        // Three soft strands from the shoulders, close enough to read as one cloth.
-        let back = simd_normalize(pose.hip - pose.chest), n = simd_mix(pose.chest, pose.head, V3(repeating: 0.3))
-        for y in [Float(0), -1, 1] where !portrait {
-            let flap = sin(time * (4 + 13 * wind) + y * 1.3) * (0.6 + 4.4 * wind)
-            let a = n + V3(-3, y * 7, 3), b = simd_mix(pose.chest, pose.hip, V3(repeating: 0.55)) + dorsal * (hr + 1.5 + 5 * wind) + V3(0, y * 9, flap * 0.4)
-            var c = pose.hip + dorsal * (hr + 0.5 + 9 * wind) + back * (6 + 10 * wind) + V3(0, y * 12, flap)
-            var d = c + simd_mix(V3(-5, y * 2, -14), V3(-19, y * 3, 3) + V3(0, 0, -flap * 1.7), V3(repeating: wind))
-            if !rolling { c.z = max(c.z, 7); d.z = max(d.z, 5) }
-            add(a, 5, b, 5.5, .acc, k: 3); add(b, 5.5, c, 6, .acc, k: 3); add(c, 6, d, 5, .acc, k: 3)
-        }
-        let f = simd_normalize(pose.head - neckBase), fw = simd_normalize(V3(f.z, 0, -f.x) + V3(0.001, 0, 0)), r = 12.4 * neckScale, o = simd_mix(neckBase, pose.head, V3(repeating: 0.4))
-        var prev = o + fw * r * 0.9
-        for i in 1...10 { let g = Float(i) / 10 * 2 * .pi, q = o + (fw * cos(g) * 0.9 + V3(0, 1, 0) * sin(g)) * r; add(prev, 2.8, q, 2.8, .acc, k: 0); prev = q }
-    case .santa:
-        let tilt = sin(time * 2) * 2
-        var prev = H(1, 12.5, 14.5)
-        for i in 1...10 { let a = Float(i) / 10 * 2 * .pi, q = H(1 + 10 * -sin(a), 12.5 * cos(a), 14.5); add(prev, 3.6, q, 3.6, .white, k: 0); prev = q }
-        add(H(0, 0, 17), 11.5, H(-5, 4, 33), 5.5, .acc, k: 0)
-        add(H(-5, 4, 33), 5.5, H(-12, 14 + tilt, 34), 2.6, .acc, k: 1)
-        add(H(-13, 18 + tilt, 30), 4.8, H(-13, 18 + tilt, 30.1), 4.8, .white, k: 0)
-    }
+    addDetails(tailPts)
 
     // Face frame, colours and switches for the shader
+    finishRig(out: &out, pose: pose, s: s, proj: proj, flat: flat, world: world, H: H, F: F, L: L, U: U, R: R,
+              viewDir: viewDir, eyes: eyes, spinner: spinner, time: time, shadow: shadow,
+              tailKind: tailKind, crest: crest, neckEnd: neckEnd, tailBones: tailBones)
+    return out
+}
+
+/// Fills in the shader uniforms and the head/paw anchors. Shared by the bespoke
+/// rig and the profile-driven rig so both look identical in colour and shading.
+private func finishRig(out: inout RigFrame, pose: Pose, s: Style, proj: (V3) -> V3, flat: (V3) -> V2,
+                       world: (V3) -> V3,
+                       H: (Float, Float, Float) -> V3, F: V3, L: V3, U: V3, R: Float,
+                       viewDir: (V3) -> V3, eyes: EyeMode, spinner: Float, time: Float, shadow: Float,
+                       tailKind: TailKind, crest: Crest, neckEnd: V3, tailBones: [V2]?) {
     let hc = proj(world(H(1.2, 0, 0)))
     let furC = NSColorCache.rgba(s.fur), lum = simd_dot(V3(furC.x, furC.y, furC.z), V3(0.3, 0.59, 0.11))
     out.u.headC = SIMD4(hc, R)
@@ -964,11 +1005,10 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
     let lead = clamp01((pose.fr.x - pose.fl.x) / 12 + 0.5)
     out.paw = flat(simd_mix(pose.fl, pose.fr, V3(repeating: lead)) + V3(5, 0, -4))
     if out.wantBones {
-        out.bones.append(tailBones)
+        if let tb = tailBones, !tb.isEmpty { out.bones.append(tb) }
         out.bones.append([flat(pose.hip), flat(simd_mix(pose.hip, pose.chest, V3(repeating: 0.5))), flat(pose.chest), flat(neckEnd), flat(pose.head)])
         out.bones.append([flat(pose.head), flat(H(-2, 9, 14)), flat(H(-4, 13, 36))]); out.bones.append([flat(pose.head), flat(H(-2, -9, 14)), flat(H(-4, -13, 36))])
     }
-    return out
 }
 
 import AppKit

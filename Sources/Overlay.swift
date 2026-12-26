@@ -127,6 +127,8 @@ final class Overlay: NSObject {
         let v = NSView(); v.wantsLayer = true; dotWin.contentView = v
         dot.bounds = CGRect(x: 0, y: 0, width: 9, height: 9); dot.cornerRadius = 4.5; dot.position = CGPoint(x: 48, y: 48)
         dot.borderWidth = 1.5; dot.borderColor = NSColor.white.cgColor; dot.backgroundColor = NSColor(white: 0.25, alpha: 0.95).cgColor
+        applyDotSize()
+        // The dot stands in for the pointer, so it is sized from the pointer.
         dot.shadowOpacity = 0.3; dot.shadowRadius = 1.5; dot.shadowOffset = .zero
         v.layer!.addSublayer(dot); v.layer!.addSublayer(glyph)
     }
@@ -179,6 +181,19 @@ final class Overlay: NSObject {
         return m
     }
 
+    /// Sizes the click dot from the pointer size, so the dot reads as the same
+    /// pointer the system would draw.
+    private func applyDotSize() {
+        let s = CGFloat(model.pointerSize)
+        let d = max(4, 9 * s)
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        dot.bounds = CGRect(x: 0, y: 0, width: d, height: d)
+        dot.cornerRadius = d / 2
+        dot.borderWidth = max(1, 1.5 * s)
+        dot.position = CGPoint(x: 48, y: 48)
+        CATransaction.commit()
+    }
+
     private func slowPoll() {
         if let v = SystemVolume.read() { if let o = volume, abs(o - v) > 0.004 { volumeEvent = v }; volume = v }
         // Scan windows off the main thread so CGWindowListCopyWindowInfo never stalls CADisplayLink.
@@ -197,6 +212,15 @@ final class Overlay: NSObject {
                 }
             }
         }
+        // When the pet follows the system, the system pointer size is the
+        // source of truth, so it is read on every poll.
+        if model.followSystemPointer {
+            let sys = SystemPointerSize.current
+            if abs(sys - model.pointerSize) > 0.01 {
+                model.pointerSize = sys
+            }
+        }
+        if abs(dot.bounds.width - max(4, 9 * CGFloat(model.pointerSize))) > 0.01 { applyDotSize() }
         if model.showDot, let c = NSCursor.currentSystem {
             let sig = Self.signature(c)
             if sig != glyphSig {
@@ -224,6 +248,8 @@ final class Overlay: NSObject {
         if model.hidePointer, script == nil { if tick % 6 == 0 { SystemPointer.hide() } } else { SystemPointer.show() }
         let k = CGFloat(model.size) / 100
         follower.size = k; follower.allowSleep = model.naps
+        let style = model.current
+        follower.anim.configure(style.animal)
         let wasP = follower.pos
         follower.step(dt, m)
         if script == nil, let c = follower.cue { model.sound(c) }
@@ -242,7 +268,6 @@ final class Overlay: NSObject {
             win.setFrame(CGRect(x: follower.pos.x - CGFloat(originU.x) * q, y: follower.pos.y - CGFloat(originU.y) * q, width: sz.width * r, height: sz.height * r), display: false)
         } else if win.frame.size != sz { win.setFrame(CGRect(origin: o, size: sz), display: false) }
         else if o != win.frame.origin { win.setFrameOrigin(o) }
-        let style = model.current
         cat.render(follower.anim, style, bones: model.showBones)
         if style.power != .none && style.animal != .picture {
             if power == nil { power = PowerLayer() }

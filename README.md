@@ -4,7 +4,8 @@
 
 ## 核心特性
 
-1. **42 个内置角色 + 无限 DIY 捏脸**
+1. **92 个内置角色 + 无限 DIY 捏脸**
+   - 新增 50 个物种，包括奶牛、白马、树懒、鹦鹉和水母。画廊支持按中英文名称、物种和分组查找角色，保留原有的 6 个超级英雄和贴纸预设。
    - **超级英雄** 包括闪电猫（Voltpaw）、烈焰狐（Emberfox）、冰霜兔（Frostbun）、撼地熊（Bouldor）、暗影猫（Duskclaw）和星尘犬（Novahound）。在菜单栏或系统托盘的「切换角色 → 超级英雄」中选择，快速移动鼠标可看到拖尾，点击可触发对应的爆发特效。
    - 在「捏脸工坊」可分别选择战衣与面罩、战衣与头套、披风、超能力和特效颜色。将「超能力」设为「无」可保留外观并关闭特效。贴纸不显示超能力。游乐场、动作预览和 24 帧 PNG 导出都支持特效。
    - 其余角色包括午夜黑猫（Midnight）、橘子虎斑（Marmalade）、燕尾绅士（Tuxedo）、三花团子（Calico）、暹罗奶茶（Siamese）、烟灰胖喵（Smoke）、绒尾赤狐（Fox）、垂耳雪兔（Bunny）、蜂蜜棕熊（Bear）、奶斑小狗（Puppy）、圣诞黑喵（Santa Paws）、萌蛙表情（Emoji）、大熊猫（Panda）、小熊猫（Red Panda）、霸王龙（T-Rex）、三角龙（Triceratops）、剑龙（Stegosaurus）、糖果粉恐龙（Pink Dino）、金鱼（Goldfish）、蓝吊鱼（Blue Tang）、公鸡（Rooster）、鹅（Goose）、大白鲨（Great White Shark）、小海豹（Harbor Seal）、水豚卡皮巴拉（Capybara）、柯基犬（Corgi）、帝企鹅（Emperor Penguin）、小海豚（Bottlenose Dolphin）、小海龟（Sea Turtle）、猫头鹰（Owl）、花蟹（Flower Crab）、绿皮蛙（Tree Frog）、小松鼠（Squirrel）、小粉猪（Pink Pig）、小刺猬（Hedgehog）与长颈鹿（Giraffe）。
@@ -22,6 +23,8 @@
    - 覆盖待机（Idle）、散步（Walk）、奔跑（Run）、坐姿（Sit）、等待（Loading）、趴卧（Lie down）、睡觉（Sleep + 飘动 Zzz）、醒来（Wake up）、左爪/右爪/双爪（Left/Right/Both paws）、旋转摔倒（Spin & fall + 星星）、呼噜转圈（Purr & turn + 爱心）、伸懒腰（Stretch）、叫声气泡（Voice）、翻滚（Roll）、滚轮拉长（Scroll stretch）、刨地嗅探（Dig/sniff + 尘土）、轻摇（Shake gently）与剧烈摇晕（Shake hard + 晕眩水洼与蚊香眼）。
 3. **骨骼视图（Show Bones）与窗口顶栏攀爬（Window Perching）**
    - 实时绘制红（脊柱）、蓝（四肢关节）、黄（末梢）关节点与虚线骨链，同时支持桌面悬浮层和控制中心预览。
+   - 跟随速度决定步频和落脚位置。快速移动时，宠物以每秒最多 950 个身体坐标单位的速度追赶指针。
+   - macOS 的「捏脸工坊 → 光标行为」可以选择四档系统指针大小或拖动滑块。手动调整会修改 macOS 辅助功能设置，开启「跟随系统指针大小」后只读取系统值。
    - macOS 通过 `CGWindowListCopyWindowInfo` 获取窗口，Windows 使用 Win32 和 DWM 枚举可见窗口并过滤遮挡区域。鼠标停在可用的窗口顶部时，宠物会沿顶栏巡逻或趴卧。
 4. **原生 4 标签控制中心**
    - **游乐场（Playground）**：可交互微缩桌面沙盒（拖拽毛线球 + 测试窗口顶栏攀爬）、12 格动作快捷触发与实时桌面控制。
@@ -29,7 +32,7 @@
    - **骨骼与机制（Mechanism）**：居中动作预览台、20 动作选择器、3×3 朝向方向盘、24 帧进度条、单帧步进与 0.25x/0.5x/1x 倍速播放。
    - **帧动画表（Sprite Sheet）**：实时 24 帧（6×4）网格预览，点击任意帧跳转单帧检查，支持导出 1440 × 880 的透明 PNG 精灵图。
 5. **物理毛线球、真实音效与省电帧率**
-   - 支持抛甩/回弹毛线球；内置 34 个 WAV 互动音效并支持音量/静音调节；静止或打盹时自动降至 30fps / 15fps 节省 CPU。
+   - 支持抛甩/回弹毛线球；内置 84 个 WAV 互动音效并支持音量/静音调节；静止或打盹时自动降至 30fps / 15fps 节省 CPU。
 
 ## 自定义角色与旧版配置
 
@@ -45,13 +48,17 @@
 CatCursor/
 ├── build.sh                  # 一键原生编译、图标生成、音频打包与 ad-hoc 签名脚本
 ├── README.md                 # 项目说明文档
-├── Sounds/                   # 34 个 WAV 互动音效
+├── Sounds/                   # 84 个 WAV 互动音效
 ├── windows/                  # Windows 原生工程、Direct3D 渲染器、HLSL 和自测
 └── Sources/                  # macOS 原生工程
     ├── main.swift            # 菜单栏、全局快捷键 (⌃⌥⌘C) 与应用生命周期
     ├── Model.swift           # 光标偏好与角色编辑
     ├── StyleStore.swift      # 角色读写、旧版迁移与贴纸路径检查
-    ├── Style.swift           # 42 个内置角色与 DIY 样式数据模型
+    ├── Catalog.swift         # 新物种的名称与气泡文字
+    ├── Species.swift         # 分组、体型和步态定义
+    ├── SpeciesData.swift     # 50 个物种参数
+    ├── RigProfile.swift      # 根据物种参数生成骨骼及图元
+    ├── Style.swift           # 92 个内置角色与 DIY 样式数据模型
     ├── Pose.swift            # 20+ 种动作状态、弹簧骨骼动力学与鱼类/禽类专属姿态
     ├── Rig.swift             # 3D 投影骨骼与图元构建
     ├── Renderer.swift        # Metal 渲染管线与自定义着色器
@@ -82,6 +89,10 @@ open build/CatCursor.app
 
 # 在独立目录运行状态机、英雄特效和配置兼容自测
 CATCURSOR_DIR="$(mktemp -d)" ./build/CatCursor.app/Contents/MacOS/CatCursor --logictest
+
+# 测量落脚滑移和腾空时间，在隔离偏好域测试指针大小
+./build/CatCursor.app/Contents/MacOS/CatCursor --measure summary
+CATCURSOR_DIR="$(mktemp -d)" ./build/CatCursor.app/Contents/MacOS/CatCursor --pointersize
 
 # 导出 6 个超级英雄的奔跑与点击效果预览
 ./build/CatCursor.app/Contents/MacOS/CatCursor --heroes build/heroes.png
