@@ -85,11 +85,28 @@ enum Still {
         return nil
     }
 
-    /// Just the head, for icons.
+    /// Fit the head, ears, headwear, neck accessories and outline with 10% padding per side.
+    static func portrait(_ s: Style) -> (frame: RigFrame, crop: CGRect) {
+        var p = Pose(); p.headPitch = 0.3; p.headRoll = 0.1
+        let f = buildRig(p, style: s, heading: -1.75, eyes: .open, spinner: -1, time: 0, shadow: 0, portrait: true)
+        var bounds = CGRect.null
+        for prim in f.prims {
+            for v in [prim.a, prim.b] {
+                let r = CGFloat(v.w)
+                bounds = bounds.union(CGRect(x: CGFloat(v.x) - r, y: CGFloat(v.y) - r, width: 2 * r, height: 2 * r))
+            }
+        }
+        // Leave space for the shader's soft edge even with the outline disabled.
+        let rim = max(1, CGFloat(f.u.p1.y))
+        let side = (max(bounds.width, bounds.height) + 2 * rim) / 0.8
+        return (f, CGRect(x: bounds.midX - side / 2, y: bounds.midY - side / 2, width: side, height: side))
+    }
+
     static func head(_ s: Style, px: CGFloat) -> CGImage? {
-        if s.animal == .picture { return Sticker.image(s) }
-        let tall: CGFloat = s.animal == .bunny ? 106 : 78, side = tall
-        return image(s, act: .sit, heading: -1.75, scale: px / side, crop: CGRect(x: 120 - side / 2, y: 58 + 34, width: side, height: side), shadow: 0) { $0.headPitch = 0.3; $0.headRoll = 0.1; $0.eyeOpen = 1; $0.earBack = 0 }
+        if s.animal == .picture { return Sticker.image(s, centered: true) }
+        let (f, crop) = portrait(s)
+        // Renderer truncates the scaled size to whole pixels.
+        return Renderer.shared.image(f, crop: crop, scale: (px / crop.width).nextUp)
     }
 
     static func appIcon(_ s: Style, px: Int) -> CGImage? {
@@ -175,15 +192,15 @@ enum Still {
 /// "Picture" characters: an emoji or the user's own image with a sticker edge.
 enum Sticker {
     private static var cache: [String: CGImage] = [:]
-    static func image(_ s: Style) -> CGImage? {
-        let key = "\(s.emoji)|\(s.imageFile ?? "")|\(s.outline)|\(s.outlineWidth)"
+    static func image(_ s: Style, centered: Bool = false) -> CGImage? {
+        let key = "\(centered)|\(s.emoji)|\(s.imageFile ?? "")|\(s.outline)|\(s.outlineWidth)"
         if let i = cache[key] { return i }
         let N = 360, c = { CGContext(data: nil, width: N, height: N, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)! }
         let base = c(), box = CGRect(x: 30, y: 30, width: 300, height: 300)
         base.interpolationQuality = .high
         if let f = s.imageFile, let url = Store.sticker(f), let n = NSImage(contentsOf: url), let g = n.cgImage(forProposedRect: nil, context: nil, hints: nil) {
             let k = min(box.width / CGFloat(g.width), box.height / CGFloat(g.height)), w = CGFloat(g.width) * k, h = CGFloat(g.height) * k
-            base.draw(g, in: CGRect(x: 180 - w / 2, y: 30, width: w, height: h))
+            base.draw(g, in: CGRect(x: 180 - w / 2, y: centered ? 180 - h / 2 : 30, width: w, height: h))
         } else {
             NSGraphicsContext.current = NSGraphicsContext(cgContext: base, flipped: false)
             let a = NSAttributedString(string: s.emoji.isEmpty ? "🐾" : s.emoji, attributes: [.font: NSFont.systemFont(ofSize: 230)]), z = a.size()

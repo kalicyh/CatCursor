@@ -176,6 +176,37 @@ static partial class SelfTest
                 Check(name, visible > 12 && clear > 100, $"visible={visible} clear={clear}");
                 image.Save(Path.Combine(dir, name + ".png"), ImageFormat.Png);
             }
+            foreach (var s in Style.Builtins.Where(x => x.animal != Animal.picture))
+            foreach (int px in new[] { 16, 32 })
+            using (var icon = Still.Head(s, px))
+            {
+                int top = px, bottom = px;
+                for (int y = 0; y < px; y++)
+                for (int x = 0; x < px; x++)
+                    if (icon.GetPixel(x, y).A > 40)
+                    {
+                        top = Math.Min(top, y);
+                        bottom = Math.Min(bottom, px - 1 - y);
+                    }
+                Check($"tray icon {s.id} {px}px", top < px && top > 0 && bottom > 0 && Math.Abs(top - bottom) <= 1,
+                    $"top={top} bottom={bottom}");
+            }
+            foreach (var s in Style.Builtins.Where(x => x.accessory == Accessory.collar || x.accessory == Accessory.bow || x.accessory == Accessory.cape))
+            {
+                // Mark the neckwear so a centered but missing accessory also fails the test.
+                var marked = s.Copy(); marked.accessoryColor = "00FF00";
+                using (var icon = Still.Head(marked, 16))
+                {
+                    int visible = 0;
+                    for (int y = icon.Height * 2 / 3; y < icon.Height; y++)
+                    for (int x = 0; x < icon.Width; x++)
+                    {
+                        var p = icon.GetPixel(x, y);
+                        if (p.A > 180 && p.G > Math.Max(p.R, p.B) + 55) visible++;
+                    }
+                    Check("tray neckwear " + s.id, visible >= 2, visible);
+                }
+            }
             foreach (var s in Style.Builtins.Where(x => x.hero != Power.none))
             {
                 using (var image = Still.Image(s, Act.run, 0.2f, scale: 1.25f)) Inspect(s.id, image);

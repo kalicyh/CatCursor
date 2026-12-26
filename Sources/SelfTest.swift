@@ -57,6 +57,21 @@ enum SelfTest {
         let expected: [String: Power] = ["voltpaw": .lightning, "emberfox": .fire, "frostbun": .ice,
                                          "bouldor": .quake, "duskclaw": .shadow, "novahound": .stars]
         check("42 distinct presets", Style.builtins.count == 42 && Set(Style.builtins.map(\.id)).count == 42)
+        check("menu bar portraits are centered and unclipped", Style.builtins.filter { $0.animal != .picture }.allSatisfy { s in
+            let (frame, crop) = Still.portrait(s)
+            let ends = frame.prims.flatMap { [$0.a, $0.b] }
+            guard frame.prims.first?.info.x == Part.head.rawValue, crop.width == crop.height,
+                  let low = ends.map({ $0.y - $0.w }).min(), let high = ends.map({ $0.y + $0.w }).max() else { return false }
+            let bottom = CGFloat(low) - crop.minY, top = crop.maxY - CGFloat(high)
+            return min(bottom, top) > CGFloat(frame.u.p1.y) && abs(bottom - top) < 0.001
+        })
+        let neckwear = Style.builtins.filter { [.bow, .collar, .cape].contains($0.accessory) }
+        check("menu bar accessories extend below the chin", !neckwear.isEmpty && neckwear.allSatisfy { s in
+            let parts = Still.portrait(s).frame.prims
+            guard let head = parts.first, head.info.x == Part.head.rawValue else { return false }
+            let chin = min(head.a.y - head.a.w, head.b.y - head.b.w)
+            return parts.contains { $0.info.x == Part.acc.rawValue && min($0.a.y - $0.a.w, $0.b.y - $0.b.w) < chin }
+        })
         check("six original heroes", heroes.count == 6 && heroes.allSatisfy {
             expected[$0.id] == $0.power && $0.accessory == .cape && $0.pattern.isSuit
         })

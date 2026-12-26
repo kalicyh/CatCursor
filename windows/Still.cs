@@ -52,12 +52,33 @@ static class Still
         }
     }
 
-    /// Just the head, for the taskbar corner icon.
+    /// Fit the head, ears, headwear, neck accessories and outline with 10% padding per side.
+    static (RigFrame frame, RectangleF crop) Portrait(Style s)
+    {
+        var p = Pose.Rest; p.headPitch = 0.3f; p.headRoll = 0.1f;
+        var f = Rig.Build(p, s, -1.75f, EyeMode.open, -1, 0, shadow: 0, portrait: true);
+        float left = float.MaxValue, bottom = float.MaxValue, right = float.MinValue, top = float.MinValue;
+        foreach (var prim in f.prims)
+        foreach (var v in new[] { prim.a, prim.b })
+        {
+            left = Math.Min(left, v.x - v.w); right = Math.Max(right, v.x + v.w);
+            bottom = Math.Min(bottom, v.y - v.w); top = Math.Max(top, v.y + v.w);
+        }
+        // Leave space for the shader's soft edge even with the outline disabled.
+        float rim = Math.Max(1, f.u.p1.y);
+        float side = (Math.Max(right - left, top - bottom) + 2 * rim) / 0.8f;
+        return (f, new RectangleF((left + right - side) / 2, (bottom + top - side) / 2, side, side));
+    }
+
     public static Bitmap Head(Style s, int px)
     {
-        float side = s.animal == Animal.bunny ? 106 : 78;
-        if (s.animal == Animal.picture) { var b = new Bitmap(px, px, PixelFormat.Format32bppPArgb); using (var g = Graphics.FromImage(b)) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.DrawImage(Sticker.Image(s), 0, 0, px, px); } return b; }
-        return Image(s, Act.sit, 0, -1.75f, px / side + 0.0001f, new RectangleF(120 - side / 2, 92, side, side), 0, false, p => { p.headPitch = 0.3f; p.headRoll = 0.1f; p.eyeOpen = 1; p.earBack = 0; return p; });
+        if (s.animal == Animal.picture) { var b = new Bitmap(px, px, PixelFormat.Format32bppPArgb); using (var g = Graphics.FromImage(b)) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.DrawImage(Sticker.Image(s, centered: true), 0, 0, px, px); } return b; }
+        var (f, crop) = Portrait(s);
+        using (var to = new Surface(px, px))
+        {
+            Renderer.Shared.Draw(f, to, px / crop.Width, crop.X, crop.Y);
+            return new Bitmap(to.bmp);
+        }
     }
 
     public static Bitmap AppIcon(Style s, int px)
@@ -209,14 +230,14 @@ static class Sticker
     static readonly Dictionary<string, Bitmap> cache = new Dictionary<string, Bitmap>();
     const int N = 360;
 
-    public static Bitmap Image(Style s)
+    public static Bitmap Image(Style s, bool centered = false)
     {
-        string key = $"{s.emoji}|{s.imageFile}|{s.outline}|{s.outlineWidth}";
+        string key = $"{centered}|{s.emoji}|{s.imageFile}|{s.outline}|{s.outlineWidth}";
         lock (cache)
         {
             if (cache.TryGetValue(key, out var hit)) return hit;
             if (cache.Count > 30) cache.Clear();
-            return cache[key] = Make(s);
+            return cache[key] = Make(s, centered);
         }
     }
     // Windows Imaging Component also handles WebP and HEIC when their codecs are installed.
@@ -240,7 +261,7 @@ static class Sticker
     }
     public static bool BadImage(Exception e) => e is IOException || e is UnauthorizedAccessException || e is NotSupportedException ||
         e is OutOfMemoryException || e is ArgumentException || e is System.Runtime.InteropServices.COMException || e is FileFormatException;
-    static Bitmap Make(Style s)
+    static Bitmap Make(Style s, bool centered)
     {
         var o = new Bitmap(N, N, PixelFormat.Format32bppPArgb);
         using (var art = new Surface(N, N)) using (var g = Graphics.FromImage(o))
@@ -250,7 +271,7 @@ static class Sticker
                 {
                     if (Store.Sticker(Store.Folder, s.imageFile) is string path)
                     using (var i = Read(path)) using (var q = Graphics.FromImage(art.bmp))
-                    { float k = Math.Min(300f / i.Width, 300f / i.Height), w = i.Width * k, h = i.Height * k; q.InterpolationMode = InterpolationMode.HighQualityBicubic; q.DrawImage(i, 180 - w / 2, 330 - h, w, h); done = true; }
+                    { float k = Math.Min(300f / i.Width, 300f / i.Height), w = i.Width * k, h = i.Height * k; q.InterpolationMode = InterpolationMode.HighQualityBicubic; q.DrawImage(i, 180 - w / 2, centered ? 180 - h / 2 : 330 - h, w, h); done = true; }
                 }
                 catch (Exception e) when (BadImage(e)) { }     // the picture was removed or is damaged
             if (!done) ColorText.Draw(art, string.IsNullOrEmpty(s.emoji) ? "\U0001F43E" : s.emoji, 230);

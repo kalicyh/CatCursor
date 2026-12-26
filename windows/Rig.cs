@@ -75,7 +75,7 @@ sealed class Rig
     }
 
     public static RigFrame Build(Pose pose, Style s, float heading, EyeMode eyes, float spinner,
-        float time, float shadow = 1, bool bones = false, float wind = 0)
+        float time, float shadow = 1, bool bones = false, float wind = 0, bool portrait = false)
     {
         if (s.animal == Animal.corgi) {
             pose.hip.z = max(14, pose.hip.z - 8.5f);
@@ -83,10 +83,10 @@ sealed class Rig
             pose.head.z = max(24, pose.head.z - 7.5f);
             pose.hip.x -= 3.5f; pose.chest.x += 2.5f; pose.head.x += 2;
         }
-        return new Rig(pose, heading).Run(s, eyes, spinner, time, shadow, bones, wind);
+        return new Rig(pose, heading).Run(s, eyes, spinner, time, shadow, bones, wind, portrait);
     }
 
-    RigFrame Run(Style s, EyeMode eyes, float spinner, float time, float shadow, bool bones, float wind)
+    RigFrame Run(Style s, EyeMode eyes, float spinner, float time, float shadow, bool bones, float wind, bool portrait)
     {
         // Torso
         var axis = Unit(pose.chest - pose.hip);
@@ -124,6 +124,7 @@ sealed class Rig
         } else {
             Add(pose.chest, cr * 0.92f, neckEnd, 13 * hs, Part.neck, k: 9, up: dorsal);
         }
+        int headStart = frame.prims.Count;
         var R = 19 * hs;
         if (s.animal.isBird()) {
             // Birds have proportionally smaller, rounder heads than mammals.
@@ -364,6 +365,8 @@ sealed class Rig
             }
             }
         }
+
+        int headEnd = frame.prims.Count;
 
         // Legs: shoulder -> knee -> paw
         void leg(V3 root, V3 paw, bool front) {
@@ -809,9 +812,12 @@ sealed class Rig
             Add(mid, 4.2f * s.ears, tip, 1.3f * s.ears, Part.fin, k: 2.0f, up: new V3(0, 1, 0));
         }
 
+        // Select by attachment, since beaks and feet, for example, share the same material.
+        if (portrait) frame.prims = frame.prims.GetRange(headStart, headEnd - headStart);
+
         // Crests:锯齿背刺, stegosaur plates, triceratops frill and horns.
         var crest = s.resolvedCrest;
-        if (crest != Crest.none) {
+        if (crest != Crest.none && (!portrait || crest == Crest.frill)) {
             var sideAxis = new V3(0, 1, 0);
             (V3 p, V3 up, float r) backAt(float t) {
                 var c = V3.Mix(pose.hip, pose.chest, t);
@@ -898,12 +904,14 @@ sealed class Rig
             }
         }
 
-        // Accessories
+        // Portraits have no torso. Anchor the collar just below the chin using the skull radius.
+        var neckBase = portrait ? pose.head - new V3(0.3f, 0, 1.7f) * frame.prims[0].a.w : pose.chest;
+        var neckScale = portrait ? frame.prims[0].a.w / 18 : max(s.chub, hs);
         switch (s.accessory) {
         case Accessory.none: break;
         case Accessory.collar: case Accessory.bow: {
-            var n = V3.Mix(pose.chest, pose.head, 0.42f); var f = Unit(pose.head - pose.chest);
-            var fw = Unit(new V3(f.z, 0, -f.x) + new V3(0.001f, 0, 0)); var r = 12.6f * max(s.chub, hs);
+            var n = V3.Mix(neckBase, pose.head, 0.42f); var f = Unit(pose.head - neckBase);
+            var fw = Unit(new V3(f.z, 0, -f.x) + new V3(0.001f, 0, 0)); var r = 12.6f * neckScale;
             var prev = n + fw * r * 0.9f;
             for (int i = 1; i <= 10; i++) {
                 var a = (float)(i) / 10 * 2 * PI; var q = n + (fw * cos(a) * 0.9f + new V3(0, 1, 0) * sin(a)) * r;
@@ -920,7 +928,7 @@ sealed class Rig
         case Accessory.cape: {
             // Three soft strands from the shoulders, close enough to read as one cloth.
             var back = Unit(pose.hip - pose.chest); var n = V3.Mix(pose.chest, pose.head, 0.3f);
-            foreach (var y in new float[] { (float)(0), -1, 1 }) {
+            if (!portrait) foreach (var y in new float[] { (float)(0), -1, 1 }) {
                 var flap = sin(time * (4 + 13 * wind) + y * 1.3f) * (0.6f + 4.4f * wind);
                 var a = n + new V3(-3, y * 7, 3); var b = V3.Mix(pose.chest, pose.hip, 0.55f) + dorsal * (hr + 1.5f + 5 * wind) + new V3(0, y * 9, flap * 0.4f);
                 var c = pose.hip + dorsal * (hr + 0.5f + 9 * wind) + back * (6 + 10 * wind) + new V3(0, y * 12, flap);
@@ -928,7 +936,7 @@ sealed class Rig
                 if (!rolling) { c.z = max(c.z, 7); d.z = max(d.z, 5); }
                 Add(a, 5, b, 5.5f, Part.acc, k: 3); Add(b, 5.5f, c, 6, Part.acc, k: 3); Add(c, 6, d, 5, Part.acc, k: 3);
             }
-            var f = Unit(pose.head - pose.chest); var fw = Unit(new V3(f.z, 0, -f.x) + new V3(0.001f, 0, 0)); var r = 12.4f * max(s.chub, hs); var o = V3.Mix(pose.chest, pose.head, 0.4f);
+            var f = Unit(pose.head - neckBase); var fw = Unit(new V3(f.z, 0, -f.x) + new V3(0.001f, 0, 0)); var r = 12.4f * neckScale; var o = V3.Mix(neckBase, pose.head, 0.4f);
             var prev = o + fw * r * 0.9f;
             for (int i = 1; i <= 10; i++) { var g = (float)(i) / 10 * 2 * PI; var q = o + (fw * cos(g) * 0.9f + new V3(0, 1, 0) * sin(g)) * r; Add(prev, 2.8f, q, 2.8f, Part.acc, k: 0); prev = q; }
             break;

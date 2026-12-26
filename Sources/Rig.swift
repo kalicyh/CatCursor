@@ -39,7 +39,7 @@ struct RigFrame {
 
 func projectGround(_ x: Float, _ y: Float) -> V2 { V2(x, y * camS) }
 
-func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spinner: Float, time: Float, shadow: Float = 1, bones: Bool = false, wind: Float = 0) -> RigFrame {
+func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spinner: Float, time: Float, shadow: Float = 1, bones: Bool = false, wind: Float = 0, portrait: Bool = false) -> RigFrame {
     var out = RigFrame()
     // The bone chains are only needed for the "Show Bones" overlay, so they are not
     // computed at all in the normal render path.
@@ -132,6 +132,7 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
     } else {
         add(pose.chest, cr * 0.92, neckEnd, 13 * hs, .neck, k: 9, up: dorsal)
     }
+    let headStart = out.prims.count
     let R = 19 * hs
     if s.animal.isBird {
         // Birds have proportionally smaller, rounder heads than mammals.
@@ -344,6 +345,8 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
             add(mid, 6.9, tip, 1.5 + pose.tuck * 3, .ear, k: 5, up: F, t0: 0.5, t1: 1, side: side)
         }
     }
+
+    let headEnd = out.prims.count
 
     // Legs: shoulder -> knee -> paw
     func leg(_ root: V3, _ paw: V3, front: Bool) {
@@ -798,9 +801,12 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
         add(mid, 4.2 * s.ears, tip, 1.3 * s.ears, .fin, k: 2.0, up: V3(0, 1, 0))
     }
 
+    // Select by attachment, since beaks and feet, for example, share the same material.
+    if portrait { out.prims = Array(out.prims[headStart..<headEnd]) }
+
     // Crests:锯齿背刺, stegosaur plates, triceratops frill and horns.
     let crest = s.resolvedCrest
-    if crest != .none {
+    if crest != .none && (!portrait || crest == .frill) {
         let sideAxis = V3(0, 1, 0)
         func backAt(_ t: Float) -> (p: V3, up: V3, r: Float) {
             let c = simd_mix(pose.hip, pose.chest, V3(repeating: t))
@@ -881,12 +887,14 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
         }
     }
 
-    // Accessories
+    // Portraits have no torso. Anchor the collar just below the chin using the skull radius.
+    let neckBase = portrait ? pose.head - V3(0.3, 0, 1.7) * out.prims[0].a.w : pose.chest
+    let neckScale = portrait ? out.prims[0].a.w / 18 : max(s.chub, hs)
     switch s.accessory {
     case .none: break
     case .collar, .bow:
-        let n = simd_mix(pose.chest, pose.head, V3(repeating: 0.42)), f = simd_normalize(pose.head - pose.chest)
-        let fw = simd_normalize(V3(f.z, 0, -f.x) + V3(0.001, 0, 0)), r = 12.6 * max(s.chub, hs)
+        let n = simd_mix(neckBase, pose.head, V3(repeating: 0.42)), f = simd_normalize(pose.head - neckBase)
+        let fw = simd_normalize(V3(f.z, 0, -f.x) + V3(0.001, 0, 0)), r = 12.6 * neckScale
         var prev = n + fw * r * 0.9
         for i in 1...10 {
             let a = Float(i) / 10 * 2 * .pi, q = n + (fw * cos(a) * 0.9 + V3(0, 1, 0) * sin(a)) * r
@@ -901,7 +909,7 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
     case .cape:
         // Three soft strands from the shoulders, close enough to read as one cloth.
         let back = simd_normalize(pose.hip - pose.chest), n = simd_mix(pose.chest, pose.head, V3(repeating: 0.3))
-        for y in [Float(0), -1, 1] {
+        for y in [Float(0), -1, 1] where !portrait {
             let flap = sin(time * (4 + 13 * wind) + y * 1.3) * (0.6 + 4.4 * wind)
             let a = n + V3(-3, y * 7, 3), b = simd_mix(pose.chest, pose.hip, V3(repeating: 0.55)) + dorsal * (hr + 1.5 + 5 * wind) + V3(0, y * 9, flap * 0.4)
             var c = pose.hip + dorsal * (hr + 0.5 + 9 * wind) + back * (6 + 10 * wind) + V3(0, y * 12, flap)
@@ -909,7 +917,7 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
             if !rolling { c.z = max(c.z, 7); d.z = max(d.z, 5) }
             add(a, 5, b, 5.5, .acc, k: 3); add(b, 5.5, c, 6, .acc, k: 3); add(c, 6, d, 5, .acc, k: 3)
         }
-        let f = simd_normalize(pose.head - pose.chest), fw = simd_normalize(V3(f.z, 0, -f.x) + V3(0.001, 0, 0)), r = 12.4 * max(s.chub, hs), o = simd_mix(pose.chest, pose.head, V3(repeating: 0.4))
+        let f = simd_normalize(pose.head - neckBase), fw = simd_normalize(V3(f.z, 0, -f.x) + V3(0.001, 0, 0)), r = 12.4 * neckScale, o = simd_mix(neckBase, pose.head, V3(repeating: 0.4))
         var prev = o + fw * r * 0.9
         for i in 1...10 { let g = Float(i) / 10 * 2 * .pi, q = o + (fw * cos(g) * 0.9 + V3(0, 1, 0) * sin(g)) * r; add(prev, 2.8, q, 2.8, .acc, k: 0); prev = q }
     case .santa:
