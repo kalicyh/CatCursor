@@ -160,6 +160,33 @@ if let i = args.firstIndex(of: "--views"), args.count > i + 2 { Still.views(args
 if let i = args.firstIndex(of: "--char"), args.count > i + 2 { Still.char(args[i + 1], args[i + 2]); exit(0) }
 if let i = args.firstIndex(of: "--measure"), args.count > i + 1 { AnimMeasure.run(args[i + 1]); exit(0) }
 if args.contains("--pointersize") { PointerSizeCheck.run(); exit(0) }
+if args.contains("--layoutcheck") { exit(LayoutCheck.run() ? 0 : 1) }
+if args.contains("--framingcheck") { exit(FramingCheck.run() ? 0 : 1) }
+// Captures the desktop pet's own overlay window, so the way it really looks
+// on the screen can be looked at rather than guessed at.
+//
+// The normal application is started and the picture is taken once it has
+// settled, so what is captured is exactly what a user sees.
+if let i = args.firstIndex(of: "--snappet"), args.count > i + 2 {
+    let path = args[i + 1], styleID = args[i + 2]
+    let act = args.count > i + 3 ? Act(rawValue: args[i + 3]) ?? .idle : .idle
+    let app = NSApplication.shared, delegate = App()
+    app.delegate = delegate
+    app.setActivationPolicy(.accessory)
+    delegate.model.selected = styleID
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+        delegate.overlay.follower.anim.play(act, restart: true)
+        for _ in 0..<30 { delegate.overlay.follower.anim.step(1.0 / 60.0) }
+        delegate.overlay.start()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            SelfTest.snap(delegate.overlay.windowNumber, path)
+            print("wrote \(path)")
+            NSApp.terminate(nil)
+        }
+    }
+    app.run()
+    exit(0)
+}
 if let i = args.firstIndex(of: "--icon"), args.count > i + 2 { if let g = Still.appIcon(Style.builtins[0], px: Int(args[i + 1])!) { Still.png(g, args[i + 2]) }; exit(0) }
 if args.contains("--logictest") { exit(SelfTest.logic() ? 0 : 1) }
 let app = NSApplication.shared, delegate = App()

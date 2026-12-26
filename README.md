@@ -79,6 +79,8 @@ CatCursor/
     ├── SystemPointerSize.swift # 读取/写入 macOS 系统鼠标指针大小
     ├── PointerSizeCheck.swift # 指针大小往返自测 (--pointersize)
     ├── AnimMeasure.swift     # 动画物理测量工具 (--measure)
+    ├── LayoutCheck.swift     # CPU/着色器内存布局一致性检查 (--layoutcheck)
+    ├── FramingCheck.swift    # 角色取景检查 (--framingcheck)
     └── SelfTest.swift        # 逻辑自测 (--logictest)
 ```
 
@@ -104,7 +106,36 @@ open build/CatCursor.app
 
 # 系统指针大小往返自测（测试结束后会还原原始值）
 ./build/CatCursor.app/Contents/MacOS/CatCursor --pointersize
+
+# 渲染管线自检：CPU 与着色器的内存布局必须完全一致
+./build/CatCursor.app/Contents/MacOS/CatCursor --layoutcheck
+
+# 取景自检：每个角色的缩略图必须完整、不偏、不大不小
+./build/CatCursor.app/Contents/MacOS/CatCursor --framingcheck
+
+# 调试渲染
+./build/CatCursor.app/Contents/MacOS/CatCursor --thumb 老虎 out.png   # 画廊缩略图取景
+./build/CatCursor.app/Contents/MacOS/CatCursor --views 老虎 out.png   # 四视图
+./build/CatCursor.app/Contents/MacOS/CatCursor --snappet out.png 老虎 # 桌面宠物实拍
 ```
+
+### 渲染管线为什么需要自动检查
+
+CPU 与 GPU 之间只有两次数据传递，而图元缓冲区是**直接 memcpy 进着色器内存**的。
+两边各有一份结构体定义，字段必须完全一致——少一个或多一个，着色器不会报错，
+它只是从错误的偏移量读取，于是角色被拉伸、错位。
+
+这个缺陷真实发生过一次：给结构体加了一个测量用的字段，Swift 侧从 96 字节
+变成 112 字节，而着色器仍然按 96 字节读，所有角色都被放大到 1.6 倍。
+
+所以现在有两道自动检查：
+
+| 命令 | 检查什么 |
+|---|---|
+| `--layoutcheck` | 逐字段比对 Swift 与 Metal 的结构体定义，字段数、名字、顺序、字节数都要一致 |
+| `--framingcheck` | 把每个角色按画廊的方式渲染出来，量出它占了画面的多少、在不在正中间、有没有被裁掉 |
+
+两道检查都用**注入缺陷**验证过：把当初那个 bug 放回去，两道检查都会立刻报错。
 
 ### 动画物理的一条硬约束
 
