@@ -172,10 +172,16 @@ sealed unsafe partial class Renderer
                 (dev, &hp, 0, &d, state, IntPtr.Zero, &iid, &obj), "CreateCommittedResource");
             return obj;
         }
-        static byte* Map(IntPtr resource, int size)
+        byte* Map(IntPtr resource, int size)
         {
             IntPtr* range = stackalloc IntPtr[2]; range[0] = IntPtr.Zero; range[1] = (IntPtr)size; byte* data;
-            Ok(((delegate* unmanaged[Stdcall]<IntPtr, int, IntPtr*, byte**, int>)Fn(resource, 8))(resource, 0, range, &data), "Map"); return data;
+            int hr = ((delegate* unmanaged[Stdcall]<IntPtr, int, IntPtr*, byte**, int>)Fn(resource, 8))(resource, 0, range, &data);
+            if (hr < 0)
+            {
+                int reason = ((delegate* unmanaged[Stdcall]<IntPtr, int>)Fn(dev, 37))(dev); // GetDeviceRemovedReason
+                Ok(hr, $"Map {(resource == upload ? "upload" : "readback")} (frame {serial}, device 0x{reason:X8})");
+            }
+            return data;
         }
         static void Unmap(IntPtr resource, int written)
         {

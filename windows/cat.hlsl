@@ -376,5 +376,11 @@ float4 shade(float2 at) {
 float4 fs(float4 pos : SV_Position) : SV_Target {
     float4 c = shade(pos.xy); float3 e = fwidth(c.rgb);
     if (max(e.x, max(e.y, e.z)) < .06) return c;
-    return (shade(pos.xy + float2(-.125, -.375)) + shade(pos.xy + float2(.375, -.125)) + shade(pos.xy + float2(-.375, .125)) + shade(pos.xy + float2(.125, .375))) * .25;
+    // Keep one copy of the full shading path for the four edge samples.
+    static const float2 offsets[4] = {
+        float2(-.125, -.375), float2(.375, -.125), float2(-.375, .125), float2(.125, .375)
+    };
+    float4 sum = 0;
+    [loop] for (int i = 0; i < 4; ++i) sum += shade(pos.xy + offsets[i]);
+    return sum * .25;
 }
