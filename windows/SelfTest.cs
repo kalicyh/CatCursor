@@ -157,7 +157,12 @@ static partial class SelfTest
 
     public static bool StudioTest(string dir)
     {
-        Directory.CreateDirectory(dir); Watch(Path.Combine(dir, "studio.txt"), 230);
+        Directory.CreateDirectory(dir);
+        var report = Path.Combine(dir, "studio.txt");
+        // Worker-thread exceptions can terminate the process before Main writes the test report.
+        AppDomain.CurrentDomain.UnhandledException += (o, e) =>
+            File.AppendAllText(report, $"FAIL unhandled at {step} on thread {Thread.CurrentThread.ManagedThreadId}\n{e.ExceptionObject}\n");
+        Watch(report, 230);
         var app = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown }; var model = new Model(); model.set.sounds = false; model.Select("tuxedo");
         var s = new Studio(model); s.Show(); Exception bad = null; app.DispatcherUnhandledException += (o, e) => { bad = e.Exception; e.Handled = true; };
         void Wait(double secs) { var f = new DispatcherFrame(); var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(secs) }; t.Tick += (o, e) => { t.Stop(); f.Continue = false; }; t.Start(); Dispatcher.PushFrame(f); }
@@ -189,7 +194,7 @@ static partial class SelfTest
         step = "own styles"; model.Select("fox"); model.Edit(x => x.fur = "3366FF"); model.Add(Style.Surprise());
         Wait(0.6); s.Snap(Path.Combine(dir, "studio-own.png")); Check("own styles appear", model.custom.Count == 2 && bad == null, bad);
         step = "closing"; s.Close(); Wait(0.2); Check("closes", bad == null, bad);
-        File.WriteAllText(Path.Combine(dir, "studio.txt"), log.ToString()); return ok;
+        File.WriteAllText(report, log.ToString()); return ok;
     }
 
     static void Framing()

@@ -42,6 +42,7 @@ jobs:
           if ($failed) { throw 'A Direct3D renderer failed its pixel checks' }
       - name: Test
         run: |
+          $started = Get-Date
           $bad = 0; $s = (Resolve-Path ../shots).Path
           function Go($flag, $arg) { $env:CATCURSOR_DIR = "$pwd\..\settings\$($flag.Trim('-'))$(Split-Path $arg -Leaf)"; $p = Start-Process "out/Cat Cursor.exe" -ArgumentList $flag, "`"$arg`"" -PassThru; $null = $p.Handle; @{ p = $p; flag = $flag } }
           function Done($l) { foreach ($x in $l) { if (!$x.p.WaitForExit(260000)) { "$($x.flag) hung"; $x.p.Kill(); $script:bad = 1 } elseif ($x.p.ExitCode) { "$($x.flag) returned $($x.p.ExitCode)"; $script:bad = 1 } } }
@@ -57,6 +58,10 @@ jobs:
           Get-ChildItem $s -Recurse -Filter *.txt | Get-Content | Where-Object { $_ }
           if (Test-Path "$env:TEMP/catcursor-error.txt") { Get-Content "$env:TEMP/catcursor-error.txt" }
           Get-ChildItem ../settings -Recurse -Filter errors.txt | Get-Content
+          if ($bad) {
+            Get-WinEvent -FilterHashtable @{ LogName='Application'; Id=1000,1026; StartTime=$started } -ErrorAction SilentlyContinue |
+              Where-Object { $_.Message -like '*Cat Cursor.exe*' } | ForEach-Object { $_.Message }
+          }
           exit $bad
       - name: Start it for real, then kill it
         run: |
