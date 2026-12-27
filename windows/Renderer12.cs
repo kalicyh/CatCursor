@@ -69,6 +69,7 @@ sealed unsafe partial class Renderer
         int width, height, uploadBytes;
         ulong serial;
         bool pending;
+        readonly bool warp;
         readonly AutoResetEvent ready = new AutoResetEvent(false);
 
         public static void CheckLayout()
@@ -82,10 +83,11 @@ sealed unsafe partial class Renderer
 
         public D3D12(bool warp)
         {
-            try { CheckLayout(); Init(warp); }
+            this.warp = warp;
+            try { CheckLayout(); Init(); }
             catch { Dispose(); throw; }
         }
-        void Init(bool warp)
+        void Init()
         {
             IntPtr adapter = IntPtr.Zero, factory = IntPtr.Zero;
             var iid = new Guid("189819f1-1db6-4b57-be54-1821339b85f7");
@@ -197,7 +199,10 @@ sealed unsafe partial class Renderer
             {
                 Ok(((delegate* unmanaged[Stdcall]<IntPtr, ulong, IntPtr, int>)Fn(fence, 9))
                     (fence, serial, ready.SafeWaitHandle.DangerousGetHandle()), "SetEventOnCompletion");
-                if (!ready.WaitOne(5000)) throw new InvalidOperationException(Lang.L("error.gpuTimeout"));
+                // WARP's first software draw can exceed five seconds on hosted Windows runners.
+                int timeoutMs = warp && serial == 1 ? 30000 : 5000;
+                if (!ready.WaitOne(timeoutMs))
+                    throw new InvalidOperationException($"{Lang.L("error.gpuTimeout")} (frame {serial}, {timeoutMs} ms)");
             }
             pending = false;
             if (completed(fence) != serial) throw new InvalidOperationException(Lang.L("error.gpuLost"));

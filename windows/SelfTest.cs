@@ -194,9 +194,15 @@ static partial class SelfTest
 
     static void Framing()
     {
+        var firstDraw = System.Diagnostics.Stopwatch.StartNew();
         foreach (var s in Style.Builtins)
         using (var image = Still.Thumbnail(s))
         {
+            if (firstDraw.IsRunning)
+            {
+                firstDraw.Stop();
+                log.AppendLine($"First thumbnail: {firstDraw.ElapsedMilliseconds} ms");
+            }
             int left = 144, top = 144, right = -1, bottom = -1;
             for (int y = 0; y < image.Height; y++)
             for (int x = 0; x < image.Width; x++)
