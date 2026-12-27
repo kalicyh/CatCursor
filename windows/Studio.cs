@@ -97,7 +97,8 @@ sealed partial class Studio : Window
     TextBlock rendererLabel;
     int tab;
     bool cursor, bones, filling;
-    TimeSpan last;
+    TimeSpan last, requestedFrame;
+    bool previewQueued;
     string shown = "", listed = "", form = "";
     Act? cue;
 
@@ -320,10 +321,21 @@ sealed partial class Studio : Window
     }
     void Tick(object o, EventArgs e)
     {
-        var now = ((RenderingEventArgs)e).RenderingTime;
-        if (!IsVisible || WindowState == WindowState.Minimized || now == last) return;
+        // A slow synchronous GPU readback at Render priority can starve input and timers.
+        // Keep just the latest frame and let WPF service input before drawing it.
+        requestedFrame = ((RenderingEventArgs)e).RenderingTime;
+        if (previewQueued || !IsVisible || WindowState == WindowState.Minimized || tab == 3 || requestedFrame == last) return;
+        previewQueued = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(DrawPreview));
+    }
+
+    void DrawPreview()
+    {
+        previewQueued = false;
+        if (!IsVisible || WindowState == WindowState.Minimized || tab == 3) return;
+        var now = requestedFrame;
         double dt = last == default ? 1.0/60 : Math.Min(0.05, (now - last).TotalSeconds); last = now;
-        if (dt <= 0 || tab == 3) return;
+        if (dt <= 0) return;
         if (rendererLabel != null && rendererLabel.ToolTip == null && Renderer.Shared.FallbackReason is string reason)
         {
             rendererLabel.Text = Lang.L("studio.renderer", "name", Renderer.Shared.Backend);
