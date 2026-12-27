@@ -24,7 +24,7 @@ sealed partial class Studio
     Button play, save;
     CancellationTokenSource rendering;
     BitmapSource sheet;
-    public bool SheetReady => sheet != null;
+    public bool SheetReady => sheet != null && stage.Source == sheet && save.IsEnabled;
     public bool AtFrame(int i) => tab == 2 && index == i && !playing && mechAction == sheetAction && mechAngle == sheetAngle && mechBones == sheetBones;
 
     void MechanismForm()
@@ -133,23 +133,32 @@ sealed partial class Studio
     {
         rendering?.Cancel(); rendering = null; sheet = null;
     }
-    async void GenerateSheet()
+    void GenerateSheet()
     {
         CancelSheet();
         var job = rendering = new CancellationTokenSource();
         var token = job.Token;
         var s = model.Current; var a = sheetAction; var heading = sheetAngle; var bones = sheetBones;
         stage.Source = null; save.IsEnabled = false; hint.Text = Lang.L("sheet.busy");
-        try
+        Task.Run(() =>
         {
-            // Only publish a frozen image of the latest selection. The encoder uses the same pixels.
-            var result = await Task.Run(() => Source(Still.SpriteSheet(s, a, heading, bones, token)), token);
-            if (token.IsCancellationRequested) return;
-            stage.Source = sheet = result; save.IsEnabled = true; hint.Text = Lang.L("sheet.inspect");
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception e) { if (!token.IsCancellationRequested) hint.Text = Lang.L("sheet.failed") + e.Message; }
-        finally { if (rendering == job) rendering = null; job.Dispose(); }
+            BitmapSource result = null;
+            string error = null;
+            try { result = Source(Still.SpriteSheet(s, a, heading, bones, token)); }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (Exception e) { error = e.Message; }
+
+            // A command can be raised without a WPF synchronization context. Publish the
+            // frozen bitmap on this window's dispatcher only if the selection is still current.
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                job.Dispose();
+                if (rendering != job) return;
+                rendering = null;
+                if (error != null) { hint.Text = Lang.L("sheet.failed") + error; return; }
+                stage.Source = sheet = result; save.IsEnabled = true; hint.Text = Lang.L("sheet.inspect");
+            }));
+        });
     }
     public void SaveSheet(string path)
     {

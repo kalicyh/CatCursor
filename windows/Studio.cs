@@ -693,7 +693,11 @@ sealed partial class Studio : Window
         model.Select(Skin.Builtins.First(s => s.hero != Power.none).id);
         Press(tabs[2]); yield return "mechanism tab";
         foreach (var action in actions) { Press(action.Value); yield return "mechanism " + action.Key; }
-        Press(tabs[3]); yield return "sheet tab";
+        Press(tabs[3]);
+        // Replace an in-flight sheet twice before the dispatcher can publish either result.
+        string hero = model.Current.id;
+        model.Select("fox"); model.Select(hero);
+        yield return "sheet tab";
         Jump(11); yield return "frame 12";
         Press(tabs[1]); yield return "style tab";
     }
