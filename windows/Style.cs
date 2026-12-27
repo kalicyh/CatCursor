@@ -12,7 +12,7 @@ enum Animal {
     hippo, rhino, lion, tiger, leopard, wolf, raccoon, kangaroo, koala, sloth,
     crocodile, lizard, snake, armadillo, mouse, hamster, jerboa, mole, rabbit, duck,
     swan, peacock, parrot, flamingo, crow, eagle, toucan, ostrich, kiwi, koi,
-    piranha, seahorse, anglerfish, octopus, jellyfish, spider, scorpion, butterfly, ant, lobster
+    piranha, seahorse, anglerfish, octopus, jellyfish, spider, scorpion, butterfly, ant, lobster, swallow
 }
 enum Pattern { solid, tabby, tuxedo, patches, points, spots, panda, redpanda, belly, scales, feather, giraffe, suit, hood }
 enum Accessory { none, collar, bow, santa, cape }
@@ -101,7 +101,7 @@ sealed class Style
         "SCREECH!", "SQUAWK!", "HONK!", "CAW!", "SCREECH!", "CLATTER!",
         "BOOM!", "SHRIEK!", "PLOP!", "CHOMP!", "SNICK!", "LURE!",
         "BLUB!", "PULSE!", "TICK!", "CHITTER!", "FLUTTER!", "SCRATCH!",
-        "CLICK!"
+        "CLICK!", "CHEEP!"
     };
     public static string Word(Animal a) => Words[(int)a];
     static readonly Dictionary<string, string> Names = new Dictionary<string, string> {
@@ -186,6 +186,7 @@ sealed class Style
         ["toucan"] = "巨嘴鸟",
         ["ostrich"] = "鸵鸟",
         ["kiwi"] = "几维鸟",
+        ["swallow"] = "家燕",
         ["koi"] = "锦鲤",
         ["piranha"] = "食人鱼",
         ["seahorse"] = "海马",
@@ -280,6 +281,7 @@ sealed class Style
         new Style { id = "toucan", name = "Toucan", animal = Animal.toucan, pattern = Pattern.solid, fur = "2A2A30", fur2 = "E8942A", eye = "2A1C10", pupil = "120C06", pupilSize = 0.8f, eyeSize = 1.0f, outline = "F0F0F4", inner = "E85A2A", nose = false, accent = "E8942A", accessoryColor = "E8942A", chub = 1.04f, head = 1.02f, ears = 0.6f, tail = 1.0f, fluff = 1.0f, word = "CLATTER!" },
         new Style { id = "ostrich", name = "Ostrich", animal = Animal.ostrich, pattern = Pattern.solid, fur = "E0D8CC", fur2 = "2A2420", eye = "2A1C10", pupil = "120C06", pupilSize = 0.8f, eyeSize = 1.0f, outline = "FFF8F0", inner = "E8944A", nose = false, accent = "E8944A", accessoryColor = "E8944A", chub = 1.14f, head = 0.9f, ears = 0.55f, tail = 0.95f, fluff = 1.0f, word = "BOOM!" },
         new Style { id = "kiwi", name = "Kiwi", animal = Animal.kiwi, pattern = Pattern.solid, fur = "8A7460", fur2 = "5A4A3A", eye = "1A1414", pupil = "0A0808", pupilSize = 0.84f, eyeSize = 1.02f, outline = "F4EDE2", inner = "D0B8A8", nose = false, accent = "3E3428", accessoryColor = "3E3428", chub = 1.14f, head = 0.9f, ears = 0.5f, tail = 0.6f, fluff = 1.0f, word = "SHRIEK!" },
+        new Style { id = "swallow", name = "Swallow", animal = Animal.swallow, pattern = Pattern.tuxedo, fur = "1E2A3A", fur2 = "F0EAE0", eye = "2A1C10", pupil = "0A0808", pupilSize = 0.86f, eyeSize = 0.96f, outline = "F4F0EA", inner = "8A5A32", nose = false, accent = "A8632E", accessoryColor = "A8632E", chub = 0.94f, head = 0.92f, ears = 0.5f, tail = 1.25f, fluff = 1.0f, word = "CHEEP!" },
         new Style { id = "koi", name = "Koi", animal = Animal.koi, pattern = Pattern.spots, fur = "F5EFE2", fur2 = "D8482E", eye = "1A1414", pupil = "0A0808", pupilSize = 0.8f, eyeSize = 1.08f, outline = "FFFFFF", inner = "E8583A", nose = false, accent = "D8482E", accessoryColor = "D8482E", chub = 1.18f, head = 1.0f, ears = 0.55f, tail = 1.35f, fluff = 1.0f, word = "PLOP!" },
         new Style { id = "piranha", name = "Piranha", animal = Animal.piranha, pattern = Pattern.belly, fur = "8A94A0", fur2 = "C04838", eye = "1A1414", pupil = "0A0808", pupilSize = 0.78f, eyeSize = 1.08f, outline = "F0F4F8", inner = "C04838", nose = false, accent = "A03028", accessoryColor = "A03028", chub = 1.18f, head = 1.06f, ears = 0.55f, tail = 1.05f, fluff = 1.0f, word = "CHOMP!" },
         new Style { id = "seahorse", name = "Seahorse", animal = Animal.seahorse, pattern = Pattern.solid, fur = "E8A84A", fur2 = "C08A2E", eye = "1A1414", pupil = "0A0808", pupilSize = 0.8f, eyeSize = 1.06f, outline = "FFF4DC", inner = "E8C060", nose = false, accent = "B07A2A", accessoryColor = "B07A2A", chub = 0.94f, head = 0.9f, ears = 0.5f, tail = 1.25f, fluff = 1.0f, word = "SNICK!" },

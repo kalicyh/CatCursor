@@ -47,7 +47,7 @@ jobs:
           function Done($l) { foreach ($x in $l) { if (!$x.p.WaitForExit(260000)) { "$($x.flag) hung"; $x.p.Kill(); $script:bad = 1 } elseif ($x.p.ExitCode) { "$($x.flag) returned $($x.p.ExitCode)"; $script:bad = 1 } } }
           Done @((Go '--logictest' "$s\logic.txt"), (Go '--sheet' "$s\sheet.png"), (Go '--studiotest' $s))
           Done @((Go '--heroes' "$s\heroes.png"), (Go '--chars' "$s\chars.png"), (Go '--studiotest' "$s\again"))
-          Done @(, (Go '--toys' "$s\toys.png"))
+          Done @((Go '--toys' "$s\toys.png"), (Go '--layoutcheck' "$s\layout.txt"), (Go '--framingcheck' "$s\framing.txt"))
           Add-Type -AssemblyName System.Drawing
           $toys = [System.Drawing.Image]::FromFile("$s\toys.png")
           try {

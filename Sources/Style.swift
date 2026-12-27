@@ -4,9 +4,7 @@ import simd
 enum Animal: String, Codable, CaseIterable, Identifiable {
     case cat, fox, bunny, bear, dog, picture, panda, redpanda, trex, triceratops, stegosaurus, pinkdino, fish, rooster, goose, shark, seal, capybara, corgi, penguin, dolphin, turtle, owl
     case crab, frog, squirrel, pig, hedgehog, giraffe
-    // The 50 catalogue species. These are appended at the end on purpose: the
-    // shader uses the animal's index as a species code, so the order of the
-    // original 29 must never change.
+    // Append new species only. Both shaders use these indices as species codes.
     case cow, sheep, horse, goat, sheepdog, donkey, llama, camel
     case deer, elephant, hippo, rhino, lion, tiger, leopard, wolf, raccoon, kangaroo, koala, sloth
     case crocodile, lizard, snake, armadillo
@@ -14,6 +12,7 @@ enum Animal: String, Codable, CaseIterable, Identifiable {
     case duck, swan, peacock, parrot, flamingo, crow, eagle, toucan, ostrich, kiwi
     case koi, piranha, seahorse, anglerfish
     case octopus, jellyfish, spider, scorpion, butterfly, ant, lobster
+    case swallow
     var id: String { rawValue }
     var label: String { L("animal.\(self)") }
     var isDino: Bool { self == .trex || self == .triceratops || self == .stegosaurus || self == .pinkdino }
@@ -248,6 +247,7 @@ struct Style: Codable, Identifiable, Equatable {
         "toucan": "巨嘴鸟",
         "ostrich": "鸵鸟",
         "kiwi": "几维鸟",
+        "swallow": "家燕",
         "koi": "锦鲤",
         "piranha": "食人鱼",
         "seahorse": "海马",
@@ -355,6 +355,7 @@ struct Style: Codable, Identifiable, Equatable {
         Style(id: "toucan", name: "Toucan", animal: .toucan, pattern: .solid, fur: "2A2A30", fur2: "E8942A", eye: "2A1C10", pupil: "120C06", pupilSize: 0.8, eyeSize: 1.0, outline: "F0F0F4", inner: "E85A2A", nose: false, accent: "E8942A", accessoryColor: "E8942A", chub: 1.04, head: 1.02, ears: 0.6, tail: 1.0, fluff: 1.0, word: "CLATTER!"),
         Style(id: "ostrich", name: "Ostrich", animal: .ostrich, pattern: .solid, fur: "E0D8CC", fur2: "2A2420", eye: "2A1C10", pupil: "120C06", pupilSize: 0.8, eyeSize: 1.0, outline: "FFF8F0", inner: "E8944A", nose: false, accent: "E8944A", accessoryColor: "E8944A", chub: 1.14, head: 0.9, ears: 0.55, tail: 0.95, fluff: 1.0, word: "BOOM!"),
         Style(id: "kiwi", name: "Kiwi", animal: .kiwi, pattern: .solid, fur: "8A7460", fur2: "5A4A3A", eye: "1A1414", pupil: "0A0808", pupilSize: 0.84, eyeSize: 1.02, outline: "F4EDE2", inner: "D0B8A8", nose: false, accent: "3E3428", accessoryColor: "3E3428", chub: 1.14, head: 0.9, ears: 0.5, tail: 0.6, fluff: 1.0, word: "SHRIEK!"),
+        Style(id: "swallow", name: "Swallow", animal: .swallow, pattern: .tuxedo, fur: "1E2A3A", fur2: "F0EAE0", eye: "2A1C10", pupil: "0A0808", pupilSize: 0.86, eyeSize: 0.96, outline: "F4F0EA", inner: "8A5A32", nose: false, accent: "A8632E", accessoryColor: "A8632E", chub: 0.94, head: 0.92, ears: 0.5, tail: 1.25, fluff: 1.0, word: "CHEEP!"),
         Style(id: "koi", name: "Koi", animal: .koi, pattern: .spots, fur: "F5EFE2", fur2: "D8482E", eye: "1A1414", pupil: "0A0808", pupilSize: 0.8, eyeSize: 1.08, outline: "FFFFFF", inner: "E8583A", nose: false, accent: "D8482E", accessoryColor: "D8482E", chub: 1.18, head: 1.0, ears: 0.55, tail: 1.35, fluff: 1.0, word: "PLOP!"),
         Style(id: "piranha", name: "Piranha", animal: .piranha, pattern: .belly, fur: "8A94A0", fur2: "C04838", eye: "1A1414", pupil: "0A0808", pupilSize: 0.78, eyeSize: 1.08, outline: "F0F4F8", inner: "C04838", nose: false, accent: "A03028", accessoryColor: "A03028", chub: 1.18, head: 1.06, ears: 0.55, tail: 1.05, fluff: 1.0, word: "CHOMP!"),
         Style(id: "seahorse", name: "Seahorse", animal: .seahorse, pattern: .solid, fur: "E8A84A", fur2: "C08A2E", eye: "1A1414", pupil: "0A0808", pupilSize: 0.8, eyeSize: 1.06, outline: "FFF4DC", inner: "E8C060", nose: false, accent: "B07A2A", accessoryColor: "B07A2A", chub: 0.94, head: 0.9, ears: 0.5, tail: 1.25, fluff: 1.0, word: "SNICK!"),

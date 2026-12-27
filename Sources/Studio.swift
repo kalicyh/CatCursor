@@ -192,8 +192,7 @@ enum Thumbs {
     static func image(_ s: Style, _ size: CGFloat = 72) -> NSImage {
         let key = "\(s)-\(size)"; if let i = cache[key] { return i }
         if cache.count > 150 { cache.removeAll() }
-        let crop = s.animal == .picture ? CGRect(x: 52, y: 40, width: 136, height: 136) : CGRect(x: 52, y: 38, width: 142, height: 142)
-        let i = Still.image(s, heading: -2.2, scale: max(1.4, size / 64), crop: crop).map { NSImage(cgImage: $0, size: NSSize(width: size, height: size)) } ?? NSImage()
+        let i = Still.thumbnail(s, px: max(144, size * 2)).map { NSImage(cgImage: $0, size: NSSize(width: size, height: size)) } ?? NSImage()
         cache[key] = i; return i
     }
 }

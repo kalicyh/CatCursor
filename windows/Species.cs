@@ -6,7 +6,7 @@ enum EarShape { pointy, round, @long, floppy, tiny, tufted, bigEars, none }
 enum MuzzleShape { soft, @long, blunt, disc, beak, none }
 enum LegStyle { plantigrade, digitigrade, hoofed, tiny }
 enum Gait { walk, scamper, waddle, slither, scuttle, flutter, pulse, swim, hop }
-enum Extra { trunk, hump, mane, ruff, antlers, bigEars, shell, whiskers, tusks, crest, lure, webbed, pouches }
+enum Extra { trunk, hump, mane, ruff, antlers, bigEars, shell, whiskers, tusks, crest, lure, webbed, pouches, forkedTail, pointedWings }
 enum AnimalGroup { cats, heroes, pandas, dinos, ocean, birds, farm, wild, reptile, small, invert, friends, custom }
 
 sealed class SpeciesProfile
@@ -274,6 +274,12 @@ static class Catalogue
             legs = LegStyle.plantigrade, gait = Gait.scamper, extras = System.Array.Empty<Extra>(),
             neck = 0.9f, legLen = 0.75f, bodyLen = 1.1f, girth = 1.15f, headSize = 0.9f,
             tail = TailKind.puff, tailLen = 0.25f, pattern = Pattern.solid, group = AnimalGroup.birds
+        },
+        [Animal.swallow] = new SpeciesProfile {
+            aspect = Aspect.bird, head = HeadShape.round, ears = EarShape.none, muzzle = MuzzleShape.beak,
+            legs = LegStyle.plantigrade, gait = Gait.flutter, extras = new Extra[] { Extra.forkedTail, Extra.pointedWings },
+            neck = 0.85f, legLen = 0.7f, bodyLen = 0.95f, girth = 0.95f, headSize = 0.92f,
+            tail = TailKind.classic, tailLen = 1.35f, pattern = Pattern.tuxedo, group = AnimalGroup.birds
         },
         [Animal.koi] = new SpeciesProfile {
             aspect = Aspect.fish, head = HeadShape.round, ears = EarShape.none, muzzle = MuzzleShape.soft,

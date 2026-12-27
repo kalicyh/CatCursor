@@ -4,8 +4,9 @@
 
 ## 核心特性
 
-1. **92 个内置角色 + 无限 DIY 捏脸**
-   - 新增 50 个物种，包括奶牛、白马、树懒、鹦鹉和水母。画廊支持按中英文名称、物种和分组查找角色，保留原有的 6 个超级英雄和贴纸预设。
+1. **93 个内置角色 + 无限 DIY 捏脸**
+   - 新增 51 个物种，包括家燕、奶牛、白马、树懒、鹦鹉和水母。画廊支持按中英文名称、物种和分组查找角色，保留原有的 6 个超级英雄和贴纸预设。
+   - 画廊根据每个角色的轮廓、描边和地面投影计算正方形取景框，让家燕的尖翼和分叉尾等细节完整显示。自定义贴纸沿用原有取景方式。
    - **超级英雄** 包括闪电猫（Voltpaw）、烈焰狐（Emberfox）、冰霜兔（Frostbun）、撼地熊（Bouldor）、暗影猫（Duskclaw）和星尘犬（Novahound）。在菜单栏或系统托盘的「切换角色 → 超级英雄」中选择，快速移动鼠标可看到拖尾，点击可触发对应的爆发特效。
    - 在「捏脸工坊」可分别选择战衣与面罩、战衣与头套、披风、超能力和特效颜色。将「超能力」设为「无」可保留外观并关闭特效。贴纸不显示超能力。游乐场、动作预览和 24 帧 PNG 导出都支持特效。
    - 其余角色包括午夜黑猫（Midnight）、橘子虎斑（Marmalade）、燕尾绅士（Tuxedo）、三花团子（Calico）、暹罗奶茶（Siamese）、烟灰胖喵（Smoke）、绒尾赤狐（Fox）、垂耳雪兔（Bunny）、蜂蜜棕熊（Bear）、奶斑小狗（Puppy）、圣诞黑喵（Santa Paws）、萌蛙表情（Emoji）、大熊猫（Panda）、小熊猫（Red Panda）、霸王龙（T-Rex）、三角龙（Triceratops）、剑龙（Stegosaurus）、糖果粉恐龙（Pink Dino）、金鱼（Goldfish）、蓝吊鱼（Blue Tang）、公鸡（Rooster）、鹅（Goose）、大白鲨（Great White Shark）、小海豹（Harbor Seal）、水豚卡皮巴拉（Capybara）、柯基犬（Corgi）、帝企鹅（Emperor Penguin）、小海豚（Bottlenose Dolphin）、小海龟（Sea Turtle）、猫头鹰（Owl）、花蟹（Flower Crab）、绿皮蛙（Tree Frog）、小松鼠（Squirrel）、小粉猪（Pink Pig）、小刺猬（Hedgehog）与长颈鹿（Giraffe）。
@@ -32,7 +33,7 @@
    - **骨骼与机制（Mechanism）**：居中动作预览台、20 动作选择器、3×3 朝向方向盘、24 帧进度条、单帧步进与 0.25x/0.5x/1x 倍速播放。
    - **精灵图（Sprite Sheet）**：实时 24 帧（6×4）网格预览，点击任意帧跳转单帧检查，支持导出 1440 × 880 的透明 PNG 精灵图。
 5. **物理毛线球、真实音效与省电帧率**
-   - 支持抛甩/回弹毛线球；内置 84 个 WAV 互动音效并支持音量/静音调节；静止或打盹时自动降至 30fps / 15fps 节省 CPU。
+   - 支持抛甩和回弹毛线球。内置 85 个 WAV 互动音效，可调节音量或静音。静止或打盹时自动降至 30fps / 15fps 节省 CPU。
 
 ## 互动玩具、语言与主题
 
@@ -58,7 +59,7 @@ CatCursor/
 ├── build.sh                  # 一键原生编译、图标生成、音频打包与 ad-hoc 签名脚本
 ├── README.md                 # 项目说明文档
 ├── Languages/                # 两端共享的语言包、翻译说明和校验脚本
-├── Sounds/                   # 84 个 WAV 互动音效
+├── Sounds/                   # 85 个 WAV 互动音效
 ├── windows/                  # Windows 原生工程、Direct3D 渲染器、HLSL 和自测
 └── Sources/                  # macOS 原生工程
     ├── main.swift            # 菜单栏、全局快捷键 (⌃⌥⌘C) 与应用生命周期
@@ -69,18 +70,19 @@ CatCursor/
     ├── StyleStore.swift      # 角色读写、旧版迁移与贴纸路径检查
     ├── Catalog.swift         # 新物种的名称与气泡文字
     ├── Species.swift         # 分组、体型和步态定义
-    ├── SpeciesData.swift     # 50 个物种参数
+    ├── SpeciesData.swift     # 51 个物种参数
     ├── RigProfile.swift      # 根据物种参数生成骨骼及图元
-    ├── Style.swift           # 92 个内置角色与 DIY 样式数据模型
+    ├── Style.swift           # 93 个内置角色与 DIY 样式数据模型
     ├── Pose.swift            # 20+ 种动作状态、弹簧骨骼动力学与鱼类/禽类专属姿态
     ├── Rig.swift             # 3D 投影骨骼与图元构建
-    ├── Renderer.swift        # Metal 渲染管线与自定义着色器
+    ├── Renderer.swift        # Metal 渲染管线、着色器与内存布局检查
     ├── Effects.swift         # 气泡/Zzz/爱心/星星/尘土/晕眩水洼与红蓝黄虚线骨骼
     ├── Powers.swift          # 超能力粒子、Metal 特效层与逐帧预览
     ├── CatView.swift         # Metal + CoreAnimation 实时视图
     ├── Follower.swift        # 光标追踪、窗口顶栏攀爬与行为状态机
     ├── Overlay.swift         # 桌面悬浮层、WindowPerchScanner、物理毛线球与自适应帧率
     ├── Still.swift           # 图标、缩略图与 24 帧透明 PNG 精灵图渲染导出
+    ├── FramingCheck.swift    # 画廊缩略图的边界、占比和居中检查
     ├── Studio.swift          # 原生 4 标签 NSTabView 控制中心
     ├── Sounds.swift          # AVAudioPlayer 音效管理
     └── SelfTest.swift        # 逻辑自测 (--logictest)
@@ -147,6 +149,39 @@ Start-Process $exe -ArgumentList '--toys', 'toys.png' -Wait
 ```
 
 另有 `--sheet out.png`、`--chars out.png`、`--char voltpaw out.png` 和 `--icon 512 out.png`。Windows 还提供 `--icon out.ico` 和 `--studiotest shots`。**仅在隔离的测试桌面运行 `--screentest shots`**，它会替换指针、移动鼠标、点击、滚动并截屏。Windows 工作流支持手动触发，可下载程序、检查日志和截图。
+
+### 双端渲染检查
+
+将下列参数传给 macOS 的 `build/CatCursor.app/Contents/MacOS/CatCursor` 或 Windows 的 `Cat Cursor.exe`。前两项检查失败时返回非零退出码，Windows 还可以在参数后指定日志路径。
+
+| 参数 | 用途 |
+| --- | --- |
+| `--layoutcheck` | 核对程序与着色器中的图元和渲染参数布局 |
+| `--framingcheck` | 渲染全部内置角色的缩略图，逐张检查是否裁切、过大、过小或偏离中心 |
+| `--thumb swallow swallow.png` | 导出家燕的画廊缩略图 |
+| `--views swallow views.png` | 导出家燕的四个动作和朝向组合 |
+| `--snappet pet.png swallow walk` | 在 macOS 截取独立宠物窗口，在 Windows 导出悬浮窗绘制缓冲区。两端都不会接管鼠标 |
+
+## 上游同步记录
+
+下表记录当前源码已核对到的上游提交。点击「查看增量」可直接比较该提交与上游分支的最新版本。
+
+| 来源 | 上游分支 | 已核对的完整 SHA | 同步方式 |
+| --- | --- | --- | --- |
+| 原版 [查看增量](https://github.com/brocketdesign/cat-cursor/compare/320436985a25f86e9e4518ab54f4dce4d7f83117...main) | `brocketdesign/cat-cursor` · `main` | `320436985a25f86e9e4518ab54f4dce4d7f83117` | 按功能移植，见 `d38e9af` |
+| 增强版 [查看增量](https://github.com/zsy619/CatCursor/compare/9dba98341a4f87c9bd8e6c7b83f4424ab2b3ed52...master) | `zsy619/CatCursor` · `master` | `9dba98341a4f87c9bd8e6c7b83f4424ab2b3ed52` | 双端按增量同步家燕、缩略图取景和渲染自检，保留已有的 96 字节图元布局 |
+
+[v2.1.0](https://github.com/kalicyh/CatCursor/releases/tag/v2.1.0) 的增强版基准为 [`44292db`](https://github.com/zsy619/CatCursor/commit/44292db0655e9b378545b2306322538244c875d3)，合并至 `90b0486`，Windows 在 `f5224f1` 同步。
+
+在本地比较时，按上表替换占位符。以下命令不会切换分支或更改 `origin`。
+
+```bash
+git fetch --no-tags https://github.com/<仓库>.git <分支>
+git log --oneline <SHA>..FETCH_HEAD
+git diff --stat <SHA> FETCH_HEAD
+```
+
+每次同步并验证后，更新对应行的 SHA、比较链接和同步说明。只检查更新时保留原记录。
 
 ## 开源致谢
 

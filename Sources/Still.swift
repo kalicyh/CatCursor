@@ -77,17 +77,45 @@ enum Still {
     static func portrait(_ s: Style) -> (frame: RigFrame, crop: CGRect) {
         var p = Pose(); p.headPitch = 0.3; p.headRoll = 0.1
         let f = buildRig(p, style: s, heading: -1.75, eyes: .open, spinner: -1, time: 0, shadow: 0, portrait: true)
+        return (f, squareCrop(f))
+    }
+
+    // Both portrait and full-body images are displayed in square cells.
+    private static func squareCrop(_ f: RigFrame) -> CGRect {
         var bounds = CGRect.null
-        for prim in f.prims {
-            for v in [prim.a, prim.b] {
-                let r = CGFloat(v.w)
-                bounds = bounds.union(CGRect(x: CGFloat(v.x) - r, y: CGFloat(v.y) - r, width: 2 * r, height: 2 * r))
+        func include(_ v: SIMD4<Float>, _ sx: Float, _ sy: Float) {
+            let r = CGFloat(v.w)
+            bounds = bounds.union(CGRect(x: CGFloat(v.x) - r, y: CGFloat(v.y) - r, width: 2 * r, height: 2 * r))
+            if f.u.p3.x > 0 {
+                // The shader projects each endpoint onto the ground and compresses its shadow vertically.
+                let rx = r * 0.85, ry = rx / 2.1
+                bounds = bounds.union(CGRect(x: CGFloat(sx) - rx, y: CGFloat(sy) - ry, width: 2 * rx, height: 2 * ry))
             }
+        }
+        for prim in f.prims {
+            include(prim.a, prim.sh.x, prim.sh.y)
+            include(prim.b, prim.sh.z, prim.sh.w)
         }
         // Leave space for the shader's soft edge even with the outline disabled.
         let rim = max(1, CGFloat(f.u.p1.y))
         let side = (max(bounds.width, bounds.height) + 2 * rim) / 0.8
-        return (f, CGRect(x: bounds.midX - side / 2, y: bounds.midY - side / 2, width: side, height: side))
+        return CGRect(x: bounds.midX - side / 2, y: bounds.midY - side / 2, width: side, height: side)
+    }
+
+    static func galleryFrame(_ s: Style) -> (frame: RigFrame, crop: CGRect) {
+        let a = Animator()
+        a.heading = -2.2; a.configure(s.animal); a.seek(0)
+        let f = buildRig(a.pose, style: s, heading: a.heading, eyes: a.eyes, spinner: -1, time: 0,
+                         wind: a.wind, speed: a.speed, gait: a.gait, phase: a.phase)
+        return (f, squareCrop(f))
+    }
+
+    static func thumbnail(_ s: Style, px: CGFloat = 144) -> CGImage? {
+        if s.animal == .picture {
+            return image(s, scale: (px / 136).nextUp, crop: CGRect(x: 52, y: 40, width: 136, height: 136))
+        }
+        let (frame, crop) = galleryFrame(s)
+        return Renderer.shared.image(frame, crop: crop, scale: (px / crop.width).nextUp)
     }
 
     static func head(_ s: Style, px: CGFloat) -> CGImage? {
@@ -124,19 +152,22 @@ enum Still {
     }
 
     /// Debug contact sheet of every built-in character, four views each (--chars out.png).
-    static func chars(_ path: String) {
-        let list = Style.builtins.filter { $0.animal != .picture }
+    @discardableResult
+    static func chars(_ path: String, only: Style? = nil) -> Bool {
+        let list = only.map { [$0] } ?? Style.builtins.filter { $0.animal != .picture }
         let cw = 240, ch = 220, cols = 4
         let W = cw * cols, H = ch * list.count
-        guard let c = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+        guard let c = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
         c.setFillColor(NSColor(hex: "E8E8E8").cgColor); c.fill(CGRect(x: 0, y: 0, width: W, height: H))
         let views: [(Act, Float, Float)] = [(.idle, 0.3, -2.3), (.sit, 0.5, -1.2), (.walk, 0.2, 3.0), (.idle, 0.3, -0.2)]
         for (r, s) in list.enumerated() {
             for (k, v) in views.enumerated() {
-                if let i = image(s, act: v.0, t: v.1, heading: v.2, scale: 1) { c.draw(i, in: CGRect(x: k * cw, y: H - (r + 1) * ch, width: cw, height: ch)) }
+                guard let i = image(s, act: v.0, t: v.1, heading: v.2, scale: 1) else { return false }
+                c.draw(i, in: CGRect(x: k * cw, y: H - (r + 1) * ch, width: cw, height: ch))
             }
         }
-        if let i = c.makeImage() { png(i, path) }
+        guard let i = c.makeImage() else { return false }
+        return png(i, path)
     }
 
     /// Test sheet: every hero running, turning, tapping and resting, on light and dark.
@@ -179,7 +210,12 @@ enum Still {
         if let i = c.makeImage() { png(i, path) }
     }
 
-    static func png(_ i: CGImage, _ path: String) { try? NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path)) }
+    @discardableResult
+    static func png(_ i: CGImage, _ path: String) -> Bool {
+        guard let data = NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:]) else { return false }
+        do { try data.write(to: URL(fileURLWithPath: path)); return true }
+        catch { print(error.localizedDescription); return false }
+    }
 
     static func sheet(_ path: String) {
         let acts: [(Act, [Float])] = [(.idle, [0, 0.6, 1.2, 1.7]), (.walk, [0, 0.15, 0.3, 0.45]), (.run, [0, 0.1, 0.2, 0.3]), (.sit, [0, 0.8, 1.6, 2.4]), (.loading, [0, 0.4, 0.9, 1.3]), (.sleep, [0.6, 1.5, 2.4, 3.3]),

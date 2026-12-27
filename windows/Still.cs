@@ -57,23 +57,60 @@ static class Still
     {
         var p = Pose.Rest; p.headPitch = 0.3f; p.headRoll = 0.1f;
         var f = Rig.Build(p, s, -1.75f, EyeMode.open, -1, 0, shadow: 0, portrait: true);
+        return (f, SquareCrop(f));
+    }
+
+    static RectangleF SquareCrop(RigFrame f)
+    {
         float left = float.MaxValue, bottom = float.MaxValue, right = float.MinValue, top = float.MinValue;
-        foreach (var prim in f.prims)
-        foreach (var v in new[] { prim.a, prim.b })
+        void Include(V4 v, float sx, float sy)
         {
             left = Math.Min(left, v.x - v.w); right = Math.Max(right, v.x + v.w);
             bottom = Math.Min(bottom, v.y - v.w); top = Math.Max(top, v.y + v.w);
+            if (f.u.p3.x > 0)
+            {
+                // Match the ground projection in cat.hlsl.
+                float rx = v.w * 0.85f, ry = rx / 2.1f;
+                left = Math.Min(left, sx - rx); right = Math.Max(right, sx + rx);
+                bottom = Math.Min(bottom, sy - ry); top = Math.Max(top, sy + ry);
+            }
+        }
+        foreach (var prim in f.prims)
+        {
+            Include(prim.a, prim.sh.x, prim.sh.y);
+            Include(prim.b, prim.sh.z, prim.sh.w);
         }
         // Leave space for the shader's soft edge even with the outline disabled.
         float rim = Math.Max(1, f.u.p1.y);
         float side = (Math.Max(right - left, top - bottom) + 2 * rim) / 0.8f;
-        return (f, new RectangleF((left + right - side) / 2, (bottom + top - side) / 2, side, side));
+        return new RectangleF((left + right - side) / 2, (bottom + top - side) / 2, side, side);
+    }
+
+    internal static (RigFrame frame, RectangleF crop) GalleryFrame(Style s)
+    {
+        var a = new Animator { heading = -2.2f, animal = s.animal };
+        a.seek(0);
+        var f = Rig.Build(a.pose, s, a.heading, a.eyes, -1, 0, wind: a.wind, speed: a.speed, gait: a.gait, phase: a.phase);
+        return (f, SquareCrop(f));
+    }
+
+    public static Bitmap Thumbnail(Style s, int px = 144)
+    {
+        if (s.animal == Animal.picture)
+            return Image(s, scale: px / 136f + 0.0001f, crop: new RectangleF(52, 40, 136, 136));
+        var (f, crop) = GalleryFrame(s);
+        return SquareImage(f, crop, px);
     }
 
     public static Bitmap Head(Style s, int px)
     {
         if (s.animal == Animal.picture) { var b = new Bitmap(px, px, PixelFormat.Format32bppPArgb); using (var g = Graphics.FromImage(b)) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; Sticker.Use(s, img => g.DrawImage(img, 0, 0, px, px), centered: true); } return b; }
         var (f, crop) = Portrait(s);
+        return SquareImage(f, crop, px);
+    }
+
+    static Bitmap SquareImage(RigFrame f, RectangleF crop, int px)
+    {
         using (var to = new Surface(px, px))
         {
             Renderer.Shared.Draw(f, to, px / crop.Width, crop.X, crop.Y);
@@ -137,9 +174,9 @@ static class Still
         catch { sheet.Dispose(); throw; }
     }
 
-    public static void Characters(string path)
+    public static void Characters(string path, Style only = null)
     {
-        var list = Style.Builtins.Where(s => s.animal != Animal.picture).ToArray();
+        var list = only == null ? Style.Builtins.Where(s => s.animal != Animal.picture).ToArray() : new[] { only };
         var views = new[] { (Act.idle, 0.3f, -2.3f), (Act.sit, 0.5f, -1.2f), (Act.walk, 0.2f, 3f), (Act.idle, 0.3f, -0.2f) };
         using (var sheet = new Bitmap(CellW * views.Length, CellH * list.Length))
         using (var g = Graphics.FromImage(sheet))

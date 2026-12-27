@@ -236,6 +236,11 @@ sealed partial class Rig
                         var beat = sin(pose.fl.z * 2.2f) * 6;
                         Add(shoulder, 5.0f, shoulder + new V3(-6, side * (20 + beat), 4), 2.6f, Part.fin, k: 2, up: new V3(0, side, 0));
                         Add(shoulder, 5.0f, shoulder + new V3(-2, side * (17 + beat), -8), 2.6f, Part.fin, k: 2, up: new V3(0, side, 0));
+                    } else if (System.Array.IndexOf(prof.extras, Extra.pointedWings) >= 0) {
+                        var wrist = V3.Mix(pose.chest, pose.hip, 0.68f) + new V3(-4, side * (hr * 0.80f), 1 + flap * 1.2f);
+                        var point = pose.hip + new V3(-16, side * (hr * 0.46f), -2 + flap * 1.8f);
+                        Add(shoulder, 6.4f, wrist, 4.4f, Part.body, k: 3.5f, up: new V3(0, side, 0), t0: 0, t1: 0.5f, side: side);
+                        Add(wrist, 4.4f, point, 0.9f, Part.body, k: 2, up: new V3(0, side, 0), t0: 0.5f, t1: 1);
                     } else {
                         Add(shoulder, 7.2f, mid, 6.0f, Part.body, k: 4, up: new V3(0, side, 0), t0: 0, t1: 0.55f, side: side);
                         Add(mid, 6.0f, tip, 2.4f, Part.body, k: 2.5f, up: new V3(0, side, 0), t0: 0.55f, t1: 1, side: side);
@@ -245,7 +250,20 @@ sealed partial class Rig
 
             // Tail
             var tailKind = s.resolvedTail;
-            if (tailKind == TailKind.puff) {
+            if (System.Array.IndexOf(prof.extras, Extra.forkedTail) >= 0) {
+                var root = pose.hip + pose.tailBase;
+                var dir = new V3(-cos(pose.tailUp) * cos(pose.tailSide), cos(pose.tailUp) * sin(pose.tailSide), sin(pose.tailUp));
+                var len = 52 * s.tail * prof.tailLen;
+                var mid = root + dir * (len * 0.22f);
+                Add(root, 5.0f, mid, 2.6f, Part.tail, k: 2, up: new V3(-1, 0, 0));
+                foreach (var side in Sides) {
+                    var spread = new V3(0, side * 9.5f, 0);
+                    var a = root + spread * 0.5f + dir * (len * 0.25f);
+                    var b = root + spread + dir * (len * 0.95f);
+                    Add(a, 4.0f, b, 0.8f, Part.tail, k: 1.8f, up: new V3(-1, 0, 0), t0: 0.3f, t1: 1);
+                    tailPts.Add((b, 0.8f, 1));
+                }
+            } else if (tailKind == TailKind.puff) {
                 var n = pose.hip + new V3(-hr * 0.95f, 0, 4);
                 float pr = 7 * s.tail;
                 Add(n, pr, n + new V3(-1, 0, 1), pr, Part.tail, k: 1);

@@ -23,6 +23,7 @@ static class Program
         string After(string flag, int offset = 1) { int i = Array.IndexOf(args, flag); return i >= 0 && i + offset < args.Length ? args[i + offset] : null; }
         if (After("--guard") is string pid) return Guard(int.Parse(pid));
         bool testing = args.Any(a => a.StartsWith("--") && a.EndsWith("test") ||
+            a == "--thumb" || a == "--views" || a == "--snappet" || a == "--layoutcheck" || a == "--framingcheck" ||
             a == "--toys" || a == "--sheet" || a == "--heroes" || a == "--char" || a == "--chars" || a == "--icon");
         string temporary = null;
         if (testing)
@@ -32,6 +33,40 @@ static class Program
         }
         try
         {
+            if (args.Contains("--layoutcheck") || args.Contains("--framingcheck"))
+            {
+                bool framing = args.Contains("--framingcheck");
+                var log = After(framing ? "--framingcheck" : "--layoutcheck");
+                if (log == null) AttachConsole(-1);
+                return SelfTest.GraphicsCheck(framing, log) ? 0 : 1;
+            }
+            var flag = args.FirstOrDefault(a => a == "--thumb" || a == "--views" || a == "--snappet");
+            if (flag != null)
+            {
+                bool snap = flag == "--snappet";
+                var key = After(flag, snap ? 2 : 1);
+                var output = After(flag, snap ? 1 : 2);
+                if (key == null || output == null) return 1;
+                var pet = Style.Builtins.FirstOrDefault(s => s.id == key) ?? Style.Builtins.FirstOrDefault(s =>
+                    s.name == key || s.ShortName == key || Lang.Chinese.texts["style." + s.id] == key);
+                if (pet == null) return 1;
+                if (snap)
+                {
+                    var action = After(flag, 3) ?? "idle";
+                    if (!Enum.GetNames(typeof(Act)).Contains(action)) return 1;
+                    var a = new Animator { heading = -2.3f, animal = pet.animal };
+                    a.play((Act)Enum.Parse(typeof(Act), action)); a.seek(0.5f);
+                    // Use the overlay surface directly, without taking over the pointer.
+                    using (var canvas = new Surface(174, 160))
+                    {
+                        Still.Live(canvas, a, pet, 0.72f);
+                        canvas.bmp.Save(output, System.Drawing.Imaging.ImageFormat.Png);
+                    }
+                }
+                else if (flag == "--views") Still.Characters(output, pet);
+                else using (var image = Still.Thumbnail(pet)) image.Save(output, System.Drawing.Imaging.ImageFormat.Png);
+                return 0;
+            }
             if (After("--toys") is string toys) { Toys.Sheet(toys); return 0; }
             if (After("--sheet") is string sheet) { Still.Sheet(sheet); return 0; }
             if (After("--heroes") is string heroes) { Still.Heroes(heroes); return 0; }
@@ -170,7 +205,7 @@ sealed class Tray : NativeWindow, IDisposable
                 var item = new ToolStripMenuItem(s.ShortName.Replace("&", "&&"), null, (o, e) => model.Select(s.id)) { Checked = s.id == model.Current.id };
                 menu.DropDownOpening += (o, e) => {
                     if (item.Image != null) return;
-                    var b = Studio.ThumbPicture(s, 56);
+                    var b = Still.Thumbnail(s, 56);
                     thumbnails.Add(b); item.Image = b;
                 };
                 menu.DropDownItems.Add(item);

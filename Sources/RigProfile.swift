@@ -257,6 +257,11 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
                     let beat = sin(pose.fl.z * 2.2) * 6
                     P(shoulder, 5.0, shoulder + V3(-6, side * (20 + beat), 4), 2.6, .fin, k: 2, up: V3(0, side, 0))
                     P(shoulder, 5.0, shoulder + V3(-2, side * (17 + beat), -8), 2.6, .fin, k: 2, up: V3(0, side, 0))
+                } else if prof.extras.contains(.pointedWings) {
+                    let wrist = simd_mix(pose.chest, pose.hip, V3(repeating: 0.68)) + V3(-4, side * (hr * 0.80), 1 + flap * 1.2)
+                    let point = pose.hip + V3(-16, side * (hr * 0.46), -2 + flap * 1.8)
+                    P(shoulder, 6.4, wrist, 4.4, .body, k: 3.5, up: V3(0, side, 0), t0: 0, t1: 0.5, side: side)
+                    P(wrist, 4.4, point, 0.9, .body, k: 2, up: V3(0, side, 0), t0: 0.5, t1: 1)
                 } else {
                     P(shoulder, 7.2, mid, 6.0, .body, k: 4, up: V3(0, side, 0), t0: 0, t1: 0.55, side: side)
                     P(mid, 6.0, tip, 2.4, .body, k: 2.5, up: V3(0, side, 0), t0: 0.55, t1: 1, side: side)
@@ -266,7 +271,20 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
 
         // MARK: Tail
         let tailKind = s.resolvedTail
-        if tailKind == .puff {
+        if prof.extras.contains(.forkedTail) {
+            let root = pose.hip + pose.tailBase
+            let dir = V3(-cos(pose.tailUp) * cos(pose.tailSide), cos(pose.tailUp) * sin(pose.tailSide), sin(pose.tailUp))
+            let len = 52 * s.tail * prof.tailLen
+            let mid = root + dir * (len * 0.22)
+            P(root, 5.0, mid, 2.6, .tail, k: 2, up: V3(-1, 0, 0))
+            for side in [Float(1), -1] {
+                let spread = V3(0, side * 9.5, 0)
+                let a = root + spread * 0.5 + dir * (len * 0.25)
+                let b = root + spread + dir * (len * 0.95)
+                P(a, 4.0, b, 0.8, .tail, k: 1.8, up: V3(-1, 0, 0), t0: 0.3, t1: 1)
+                tailPts.append((b, 0.8, 1))
+            }
+        } else if tailKind == .puff {
             let n = pose.hip + V3(-hr * 0.95, 0, 4)
             let pr: Float = 7 * s.tail
             P(n, pr, n + V3(-1, 0, 1), pr, .tail, k: 1)
@@ -365,7 +383,7 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
             // A dangling lure on a stalk above the head.
             P(H(2, 0, 14), 1.6, H(6, 0, 26), 1.0, .fin, k: 1.2, up: U)
             P(H(6, 0, 26), 3.4, H(6.5, 0, 29), 3.0, .acc, k: 1.5, up: U)
-        case .webbed:
+        case .webbed, .forkedTail, .pointedWings:
             break
         case .pouches:
             for side in [Float(1), -1] {

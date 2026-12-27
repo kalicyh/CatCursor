@@ -80,9 +80,17 @@ enum SelfTest {
         let heroes = Style.builtins.filter { $0.power != .none }
         let expected: [String: Power] = ["voltpaw": .lightning, "emberfox": .fire, "frostbun": .ice,
                                          "bouldor": .quake, "duskclaw": .shadow, "novahound": .stars]
-        check("Metal primitive layout", MemoryLayout<Prim>.stride == 96 && MemoryLayout<Uniforms>.stride == 304)
+        check("Metal primitive layout", Renderer.checkLayout())
+        check("stable shader species indices", Animal.allCases.firstIndex(of: .koi) == 68
+              && Animal.allCases.firstIndex(of: .lobster) == 78 && Animal.allCases.firstIndex(of: .swallow) == 79)
+        if let swallow = Style.builtins.first(where: { $0.id == "swallow" }) {
+            let frame = Still.galleryFrame(swallow).frame
+            check("swallow forked tail and pointed wings", frame.u.p3.z == 79
+                  && frame.prims.filter { $0.info.x == Part.tail.rawValue }.count == 3
+                  && frame.prims.filter { $0.info.x == Part.body.rawValue && $0.b.w == 0.9 }.count == 2)
+        }
         let profiles = Animal.allCases.filter { !$0.isBespoke }
-        check("catalogue presets, profiles and voices", profiles.count == 50 && Sounds.names.count == 84
+        check("catalogue presets, profiles and voices", profiles.count == 51 && Sounds.names.count == 85
               && Set(profiles.map(\.rawValue)) == Set(SpeciesData.profiles.keys)
               && Set(Catalog.animals) == Set(SpeciesData.profiles.keys)
               && Set(Catalog.words.keys) == Set(Catalog.animals)
@@ -98,7 +106,7 @@ enum SelfTest {
         switched.configure(.jellyfish)
         switched.configure(.cat)
         check("switching back clears the catalogue gait", switched.goalPose.head == Animator().goalPose.head)
-        check("92 distinct presets", Style.builtins.count == 92 && Set(Style.builtins.map(\.id)).count == 92)
+        check("93 distinct presets", Style.builtins.count == 93 && Set(Style.builtins.map(\.id)).count == 93)
         check("menu bar portraits are centered and unclipped", Style.builtins.filter { $0.animal != .picture }.allSatisfy { s in
             let (frame, crop) = Still.portrait(s)
             let ends = frame.prims.flatMap { [$0.a, $0.b] }
@@ -264,10 +272,28 @@ enum SelfTest {
         }
     }
 
+    // Render just the pet window without starting the pointer, preferences or event monitors.
+    static func snapPet(_ s: Style, _ act: Act, _ path: String) -> Bool {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        let win = overlayWindow(CGSize(width: 240 * 0.72, height: 220 * 0.72), level: 2001)
+        let view = CatView(frame: .zero)
+        win.contentView = view
+        win.center(); win.orderFrontRegardless()
+        defer { win.close() }
+        let a = Animator()
+        a.heading = -2.3; a.configure(s.animal); a.play(act); a.seek(0.5)
+        view.render(a, s)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.25))
+        return snap(win.windowNumber, path)
+    }
+
     /// Picture of one of this app's own windows (needs no Screen Recording permission).
-    static func snap(_ id: Int, _ path: String) {
+    @discardableResult
+    static func snap(_ id: Int, _ path: String) -> Bool {
         typealias Fn = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
-        guard let f = dlsym(dlopen(nil, RTLD_NOW), "CGWindowListCreateImage") else { return }
-        if let i = unsafeBitCast(f, to: Fn.self)(.null, CGWindowListOption.optionIncludingWindow.rawValue, UInt32(id), CGWindowImageOption.boundsIgnoreFraming.rawValue)?.takeRetainedValue() { Still.png(i, path) }
+        guard let f = dlsym(dlopen(nil, RTLD_NOW), "CGWindowListCreateImage"),
+              let i = unsafeBitCast(f, to: Fn.self)(.null, CGWindowListOption.optionIncludingWindow.rawValue, UInt32(id), CGWindowImageOption.boundsIgnoreFraming.rawValue)?.takeRetainedValue() else { return false }
+        return Still.png(i, path)
     }
 }

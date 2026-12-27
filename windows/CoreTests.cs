@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 
 static partial class SelfTest
@@ -22,19 +25,51 @@ static partial class SelfTest
         Lang.Use("");
     }
 
-    static void StudioLogic()
+    // Check actual field offsets against the shader embedded in this executable.
+    static void Layout()
     {
-        TestLanguages();
+        string shader;
+        using (var reader = new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("cat.hlsl")))
+            shader = reader.ReadToEnd();
+        void Compare(Type type, string name, int bytes)
+        {
+            var body = Regex.Match(shader, @"struct\s+" + name + @"\s*\{([^}]*)\}").Groups[1].Value;
+            var gpu = new List<string>();
+            foreach (var declaration in body.Split(';').Select(x => x.Trim()).Where(x => x.Length > 0))
+            {
+                var fields = Regex.Match(declaration, @"^float4\s+(.+)$", RegexOptions.Singleline);
+                if (!fields.Success) { Check("HLSL " + name, false, declaration); return; }
+                gpu.AddRange(fields.Groups[1].Value.Split(',').Select(x => x.Trim()));
+            }
+            var cpu = type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            bool matches = Marshal.SizeOf(type) == bytes && gpu.Count * 16 == bytes && cpu.Length == gpu.Count
+                && cpu.All(f => f.FieldType == typeof(V4) &&
+                    Marshal.OffsetOf(type, f.Name).ToInt32() == 16 * gpu.IndexOf(f.Name == "line" ? "lineC" : f.Name));
+            Check("HLSL " + type.Name, matches, $"{Marshal.SizeOf(type)} bytes, {string.Join(", ", gpu)}");
+        }
+        Compare(typeof(Prim), "Prim", 96);
+        Compare(typeof(Uniforms), "U", 304);
         if (IntPtr.Size == 8)
         {
             Renderer.CheckD3D12Layout();
             Check("64-bit graphics layouts", true);
         }
-        Check("catalog", Style.Builtins.Length == 92 && Style.Builtins.Select(s => s.id).Distinct().Count() == 92 &&
-            Acts.Featured.Distinct().Count() == 20 && Acts.QuickBar.Distinct().Count() == 12 && Sounds.Names.Length == 84);
+    }
+
+    static void StudioLogic()
+    {
+        TestLanguages();
+        Layout();
+        Check("stable shader species indices", (int)Animal.koi == 68 && (int)Animal.lobster == 78 && (int)Animal.swallow == 79);
+        var swallow = Still.GalleryFrame(Style.Builtins.Single(s => s.id == "swallow")).frame;
+        Check("swallow forked tail and pointed wings", swallow.u.p3.z == 79
+            && swallow.prims.Count(p => p.info.x == (int)Part.tail) == 3
+            && swallow.prims.Count(p => p.info.x == (int)Part.body && p.b.w == 0.9f) == 2);
+        Check("catalog", Style.Builtins.Length == 93 && Style.Builtins.Select(s => s.id).Distinct().Count() == 93 &&
+            Acts.Featured.Distinct().Count() == 20 && Acts.QuickBar.Distinct().Count() == 12 && Sounds.Names.Length == 85);
         Check("built-ins round trip", Style.Builtins.All(s => Style.FromJson(s.ToJson()).Key == s.Key));
         var profiles = Style.Builtins.Where(x => x.animal.Profile() != null).ToList();
-        Check("catalogue profiles and voices", profiles.Count == 50 && profiles.Select(x => x.animal).Distinct().Count() == 50 &&
+        Check("catalogue profiles and voices", profiles.Count == 51 && profiles.Select(x => x.animal).Distinct().Count() == 51 &&
             profiles.All(x => x.animal >= Animal.cow && x.word == Style.Word(x.animal) && Sounds.Names.Contains("voice-" + x.animal)));
         var cow = profiles.Single(x => x.animal == Animal.cow);
         Check("gallery groups and bilingual search", cow.Matches("奶牛", AnimalGroup.farm) && cow.Matches("CoW", null) &&

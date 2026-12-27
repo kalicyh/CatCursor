@@ -184,7 +184,27 @@ let args = CommandLine.arguments
 if let i = args.firstIndex(of: "--toys"), args.count > i + 1 { Still.toys(args[i + 1]); exit(0) }
 if let i = args.firstIndex(of: "--sheet"), args.count > i + 1 { Still.sheet(args[i + 1]); exit(0) }
 if let i = args.firstIndex(of: "--heroes"), args.count > i + 1 { Still.heroes(args[i + 1]); exit(0) }
-if let i = args.firstIndex(of: "--chars"), args.count > i + 1 { Still.chars(args[i + 1]); exit(0) }
+if let i = args.firstIndex(of: "--chars"), args.count > i + 1 { exit(Still.chars(args[i + 1]) ? 0 : 1) }
+if args.contains("--layoutcheck") {
+    let ok = Renderer.checkLayout()
+    print(ok ? "PASS Metal layout: Prim 96, Uniforms 304" : "FAIL Metal layout")
+    exit(ok ? 0 : 1)
+}
+if args.contains("--framingcheck") { exit(FramingCheck.run() ? 0 : 1) }
+if let i = args.firstIndex(where: { ["--thumb", "--views", "--snappet"].contains($0) }) {
+    guard args.count > i + 2 else { exit(1) }
+    let snap = args[i] == "--snappet", id = args[i + (snap ? 2 : 1)], path = args[i + (snap ? 1 : 2)]
+    guard let s = Style.builtins.first(where: { $0.id == id || $0.name == id || Style.zhNames[$0.id] == id || $0.shortName == id }) else {
+        print("No such character: \(id)"); exit(1)
+    }
+    if snap {
+        guard let act = Act(rawValue: args.count > i + 3 ? args[i + 3] : "idle") else { exit(1) }
+        exit(SelfTest.snapPet(s, act, path) ? 0 : 1)
+    }
+    if args[i] == "--views" { exit(Still.chars(path, only: s) ? 0 : 1) }
+    guard let image = Still.thumbnail(s) else { exit(1) }
+    exit(Still.png(image, path) ? 0 : 1)
+}
 if let i = args.firstIndex(of: "--char"), args.count > i + 2 { Still.char(args[i + 1], args[i + 2]); exit(0) }
 if let i = args.firstIndex(of: "--measure"), args.count > i + 1 { AnimMeasure.run(args[i + 1]); exit(0) }
 if args.contains("--pointersize") { PointerSizeCheck.run(); exit(0) }

@@ -74,6 +74,17 @@ static partial class SelfTest
         var a1 = new Model(); a1.set.sounds = false; a1.set.soundVolume = 0.3; a1.Select("marmalade"); a1.Edit(x => x.fur = "3366FF"); a1.Edit(x => x.name = "Blue"); Check("editing a built-in makes one copy", a1.custom.Count == 1 && a1.Current.name == "Blue" && Style.Builtins[1].fur == "F08C2E");
         a1.Save(); var b1 = new Model(); Check("settings and styles survive a restart", b1.custom.Count == 1 && b1.Current.Key == a1.Current.Key && !b1.set.sounds && b1.set.soundVolume == 0.3); b1.Remove(b1.Current); Check("delete falls back to Midnight", b1.custom.Count == 0 && b1.Current.id == "midnight"); b1.Save();
         StudioLogic();
+        return Report(path);
+    }
+
+    public static bool GraphicsCheck(bool framing, string path)
+    {
+        if (framing) Framing(); else Layout();
+        return Report(path);
+    }
+
+    static bool Report(string path)
+    {
         if (path == null) Console.Write(log.ToString());
         else File.WriteAllText(path, log.ToString());
         return ok;
@@ -181,6 +192,28 @@ static partial class SelfTest
         File.WriteAllText(Path.Combine(dir, "studio.txt"), log.ToString()); return ok;
     }
 
+    static void Framing()
+    {
+        foreach (var s in Style.Builtins)
+        using (var image = Still.Thumbnail(s))
+        {
+            int left = 144, top = 144, right = -1, bottom = -1;
+            for (int y = 0; y < image.Height; y++)
+            for (int x = 0; x < image.Width; x++)
+            {
+                if (image.GetPixel(x, y).A <= 12) continue;
+                left = Math.Min(left, x); right = Math.Max(right, x);
+                top = Math.Min(top, y); bottom = Math.Max(bottom, y);
+            }
+            int side = Math.Max(right - left, bottom - top) + 1;
+            int offset = Math.Max(Math.Abs(left + right - 143), Math.Abs(top + bottom - 143));
+            Check("thumbnail " + s.id, image.Width == 144 && image.Height == 144
+                && left > 0 && top > 0 && right < 143 && bottom < 143
+                && side >= (s.animal == Animal.picture ? 36 : 90) && side <= 136 && offset <= 24,
+                $"bounds {left} {top} {right} {bottom}");
+        }
+    }
+
     public static bool RenderTest(string dir)
     {
         Directory.CreateDirectory(dir);
@@ -203,6 +236,7 @@ static partial class SelfTest
                 Check(name, visible > 12 && clear > 100, $"visible={visible} clear={clear}");
                 image.Save(Path.Combine(dir, name + ".png"), ImageFormat.Png);
             }
+            Framing();
             foreach (var s in Style.Builtins.Where(x => x.animal != Animal.picture))
             foreach (int px in new[] { 16, 32 })
             using (var icon = Still.Head(s, px))

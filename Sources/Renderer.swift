@@ -231,6 +231,13 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
                 col = mix(col, u.fur.rgb, smoothstep(.35, .0, ray) * 0.35);
             }
         }
+        if (u.p3.z == 79) {                                         // swallow: a rusty throat and brow
+            // The throat patch sits under the bill, and the brow runs from the
+            // bill back over the eye.
+            float throat = smoothstep(.18, -.05, uu) * smoothstep(.55, .25, abs(l)) * smoothstep(.2, .5, f);
+            float brow = smoothstep(.06, -.02, uu + .34) * smoothstep(.62, .3, abs(l - .1)) * smoothstep(-.1, .3, f);
+            col = mix(col, u.acc.rgb, max(throat * .9, brow * .7));
+        }
         if (u.p3.z == 19) {                                         // emperor penguin: crisp snow belly + golden neck patches
             if (part == 0 || part == 1) {
                 float belly = smoothstep(-.05, -.28, dorsal);
@@ -397,6 +404,28 @@ fragment float4 fs(V in [[stage_in]], constant U &u [[buffer(0)]], constant Prim
 
 final class Renderer {
     static let shared = Renderer()
+
+    // Inspect stored fields only. Computed properties such as Prim.ground are not in the GPU buffer.
+    static func checkLayout() -> Bool {
+        func matches<T>(_ sample: T, _ name: String, _ bytes: Int) -> Bool {
+            guard let start = shaderSource.range(of: "struct \(name) {"),
+                  let end = shaderSource[start.upperBound...].firstIndex(of: "}") else { return false }
+            var gpu: [String] = []
+            for declaration in shaderSource[start.upperBound..<end].split(separator: ";") {
+                let tokens = declaration.split { $0.isWhitespace || $0 == "," }
+                if tokens.isEmpty { continue }
+                guard tokens.first == "float4" else { return false }
+                gpu += tokens.dropFirst().map(String.init)
+            }
+            let cpu = Mirror(reflecting: sample).children
+            let ok = cpu.allSatisfy { $0.value is SIMD4<Float> } && cpu.compactMap(\.label) == gpu
+                && gpu.count * 16 == bytes && MemoryLayout<T>.stride == bytes
+            if !ok { print("\(T.self) CPU \(cpu.compactMap(\.label)), stride \(MemoryLayout<T>.stride), Metal \(gpu)") }
+            return ok
+        }
+        let prim = Prim(a: .zero, b: .zero, sh: .zero, up: .zero, info: .zero, bb: .zero)
+        return matches(prim, "Prim", 96) && matches(Uniforms(), "U", 304)
+    }
     let device: MTLDevice
     private let queue: MTLCommandQueue
     private let pipe: MTLRenderPipelineState
